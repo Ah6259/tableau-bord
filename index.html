@@ -162,6 +162,7 @@ function afficher(d) {
   h += sectionIndexation(d.indexation);
   h += sectionMinutes(d.minutes);
   h += sectionDepenses(d.depenses);
+  h += sectionReseaux(d.reseaux);
   h += tableRobots(sources, "Panne chez la source (rien à réparer chez nous)", "Le site d'où le robot lit ses données (ministère, Douane…) ne répond plus : les anciennes données restent en ligne, le robot reprend seul quand la source revient.", "at", "src");
   h += tableRobots(arretes, "Robots qui ne tournent plus", "Plus aucun passage depuis 7 jours : jamais comptés rouges.", "in", "arr");
   h += sectionAutonomie(d);
@@ -260,6 +261,13 @@ function sectionDepenses(D) {
     D.paiements.map(p => `<tr><td>${dateFr(p.date)}</td><td data-l="Pour"><span>${esc(p.nom || "—")}</span></td><td data-l="Montant" class="n"><span>${montant(p.montant, p.devise)}</span></td><td data-l="Note"><span>${esc(p.note || "")}</span></td></tr>`).join("")}</tbody></table></div>`
     : `<div class="carte vide" style="padding:12px 14px">Aucun paiement noté pour le moment : dites à Claude « j'ai payé X pour Y le JJ/MM », il l'ajoute.</div>`;
   return h;
+}
+// 29/11/2026 (règle commune § 59.7) : vues de la semaine des Reels et publications (fichier public du portail, robot stats-reseaux du lundi)
+function sectionReseaux(R) {
+  if (!R || !R.lignes || !R.lignes.length) return "";
+  return `<h2>Réseaux sociaux : vues de la semaine</h2><div class="sous" style="margin:-4px 0 8px">Du ${dateFr((R.semaine || [])[0])} au ${dateFr((R.semaine || [])[1])} : ${R.vues.toLocaleString("fr-FR")} vues en tout. Relevé chaque lundi ; les robots publient plus souvent le format le plus vu (jamais un seul).</div>
+  <div class="carte boite"><table class="cartes"><thead><tr><th>Site</th><th>Réseau</th><th class="n">Publications</th><th class="n">Vues</th><th class="n">Médiane</th><th>Format le plus vu</th></tr></thead><tbody>${
+    R.lignes.map(l => `<tr><td>${esc(l.site)}</td><td data-l="Réseau"><span>${esc(l.reseau)}</span></td><td data-l="Publications" class="n"><span>${l.publications}</span></td><td data-l="Vues" class="n"><span>${l.vues.toLocaleString("fr-FR")}</span></td><td data-l="Médiane" class="n"><span>${l.mediane}</span></td><td data-l="Format le plus vu"><span>${l.meilleur ? esc(l.meilleur.format) + " (" + l.meilleur.mediane + ")" : "—"}</span></td></tr>`).join("")}</tbody></table></div>`;
 }
 // 23/11/2026 (Ahmed : « une section à la fin du tableau de bord, mise à jour tous les 6 mois, pour voir si ça progresse ou s'il y a bien
 // un cercle économique, sinon trouver des solutions ; on pourra y ajouter des solutions au fur et à mesure ») : lu dans tableau de bord/cercle.json

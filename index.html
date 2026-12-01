@@ -150,6 +150,7 @@ function afficher(d) {
     <div class="carte"><b>${nf(ajoutes)}</b><span>éléments ajoutés aujourd'hui par les robots</span></div>
     <div class="carte"><b>${nf(d.personnes.length)}</b><span>clients et abonnés</span></div>
     ${d.depenses && Object.keys(d.depenses.par_mois).length ? `<div class="carte"><b>${Object.entries(d.depenses.par_mois).map(([dv, v]) => montant(v, dv)).join(" + ")}</b><span>d’abonnements par mois</span></div>` : ""}
+    ${d.sauvegardes ? `<div class="carte"><b class="${d.sauvegardes.pourcent > 80 ? "moins" : "plus"}">${mo(d.sauvegardes.reste)}</b><span>libres sur 10 Go (sauvegardes Cloudflare)</span></div>` : ""}
     ${d.minutes ? `<div class="carte"><b class="${d.minutes.fin_prevue ? "moins" : "plus"}">${nf(d.minutes.reste)}</b><span>minutes GitHub restantes sur ${nf(d.minutes.quota)}</span></div>` : ""}
   </div>`;
   const tableRobots = (liste, titre, sous, cls, pre) => !liste.length ? "" : `<h2>${titre}</h2><div class="sous" style="margin:-4px 0 8px">${sous}</div><div class="carte boite"><table class="cartes"><thead><tr><th>Site</th><th>Robot</th><th>Dépôt</th><th>Dernier passage</th></tr></thead><tbody>${
@@ -163,6 +164,7 @@ function afficher(d) {
   h += sectionMinutes(d.minutes);
   h += sectionDepenses(d.depenses);
   h += sectionReseaux(d.reseaux);
+  h += sectionSauvegardes(d.sauvegardes);
   h += tableRobots(sources, "Panne chez la source (rien à réparer chez nous)", "Le site d'où le robot lit ses données (ministère, Douane…) ne répond plus : les anciennes données restent en ligne, le robot reprend seul quand la source revient.", "at", "src");
   h += tableRobots(arretes, "Robots qui ne tournent plus", "Plus aucun passage depuis 7 jours : jamais comptés rouges.", "in", "arr");
   h += sectionAutonomie(d);
@@ -260,6 +262,19 @@ function sectionDepenses(D) {
   h += D.paiements.length ? `<div class="sous" style="margin:-4px 0 8px">Total depuis le début : ${tot(D.depense_total)} (${D.nb_paiements} paiement${D.nb_paiements > 1 ? "s" : ""}).</div><div class="carte boite"><table class="cartes"><thead><tr><th>Date</th><th>Pour</th><th class="n">Montant</th><th>Note</th></tr></thead><tbody>${
     D.paiements.map(p => `<tr><td>${dateFr(p.date)}</td><td data-l="Pour"><span>${esc(p.nom || "—")}</span></td><td data-l="Montant" class="n"><span>${montant(p.montant, p.devise)}</span></td><td data-l="Note"><span>${esc(p.note || "")}</span></td></tr>`).join("")}</tbody></table></div>`
     : `<div class="carte vide" style="padding:12px 14px">Aucun paiement noté pour le moment : dites à Claude « j'ai payé X pour Y le JJ/MM », il l'ajoute.</div>`;
+  return h;
+}
+// 01/12/2026 (Ahmed : « combien il reste des 10 Go ») : sauvegardes des données de prix chez Cloudflare R2 (robot sauvegarde du dimanche, SAUV.1)
+function mo(o) { return o >= 2 ** 30 ? (o / 2 ** 30).toLocaleString("fr-FR", {maximumFractionDigits: 2}) + " Go" : (o / 2 ** 20).toLocaleString("fr-FR", {maximumFractionDigits: 1}) + " Mo"; }
+function sectionSauvegardes(B) {
+  if (!B) return "";
+  const pc = Math.min(100, B.pourcent);
+  let h = `<h2>Sauvegardes des données (Cloudflare)</h2><div class="sous" style="margin:-4px 0 8px">Chaque dimanche à 3h37, le robot « sauvegarde » copie les données de prix (Immobilier, Prix des Eaux, snacks, Hygiène & Maison) dans le seau privé « ${esc(B.seau)} ». Il garde 8 dimanches + 1 par mois sur 12 mois. Gratuit jusqu'à 10 Go.</div>
+  <div class="carte" style="padding:12px 14px"><div style="display:flex;gap:18px;flex-wrap:wrap"><span>Utilisé : <b>${mo(B.octets)}</b> sur 10 Go (${B.pourcent.toLocaleString("fr-FR")} %)</span><span>Reste : <b class="${B.pourcent > 80 ? "moins" : "plus"}">${mo(B.reste)}</b></span><span>Sauvegardes gardées : <b>${B.nb}</b></span><span>Dernière : <b>${B.derniere ? dateFr(B.derniere) : "aucune"}</b></span></div>
+    <div role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" style="height:10px;border-radius:99px;background:var(--fond);border:1px solid var(--ligne);margin:8px 0;overflow:hidden"><div style="height:100%;width:${Math.max(pc, B.octets ? 1 : 0)}%;background:${pc > 80 ? "var(--rouge, #c62828)" : "var(--vert)"}"></div></div>
+    <p class="sous">Voir ou télécharger : <a target="_blank" rel="noopener noreferrer" href="https://dash.cloudflare.com/?to=/:account/r2/overview">Cloudflare → R2 → ${esc(B.seau)}</a>.</p></div>`;
+  if (B.jours.length) h += `<div class="carte boite"><table class="cartes"><thead><tr><th>Date</th><th class="n">Taille</th><th>Contenu</th></tr></thead><tbody>${
+    B.jours.map(j => `<tr><td>${dateFr(j.jour)}</td><td data-l="Taille" class="n"><span>${mo(j.octets)}</span></td><td data-l="Contenu"><span class="sous">${j.fichiers.map(f => esc(f.nom.replace(/\.tar\.gz.*$/, "")) + " " + mo(f.octets)).join(" · ")}</span></td></tr>`).join("")}</tbody></table></div>`;
   return h;
 }
 // 29/11/2026 (règle commune § 59.7) : vues de la semaine des Reels et publications (fichier public du portail, robot stats-reseaux du lundi)

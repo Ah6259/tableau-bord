@@ -272,7 +272,16 @@ function sectionSauvegardes(B) {
   let h = `<h2>Sauvegardes des données (Cloudflare)</h2><div class="sous" style="margin:-4px 0 8px">Chaque dimanche à 3h37, le robot « sauvegarde » copie les données de prix (Immobilier, Prix des Eaux, snacks, Hygiène & Maison) dans le seau privé « ${esc(B.seau)} ». Il garde 8 dimanches + 1 par mois sur 12 mois. Gratuit jusqu'à 10 Go.</div>
   <div class="carte" style="padding:12px 14px"><div style="display:flex;gap:18px;flex-wrap:wrap"><span>Utilisé : <b>${mo(B.octets)}</b> sur 10 Go (${B.pourcent.toLocaleString("fr-FR")} %)</span><span>Reste : <b class="${B.pourcent > 80 ? "moins" : "plus"}">${mo(B.reste)}</b></span><span>Sauvegardes gardées : <b>${B.nb}</b></span><span>Dernière : <b>${B.derniere ? dateFr(B.derniere) : "aucune"}</b></span></div>
     <div role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" style="height:10px;border-radius:99px;background:var(--fond);border:1px solid var(--ligne);margin:8px 0;overflow:hidden"><div style="height:100%;width:${Math.max(pc, B.octets ? 1 : 0)}%;background:${pc > 80 ? "var(--rouge, #c62828)" : "var(--vert)"}"></div></div>
-    <p class="sous">Voir ou télécharger : <a target="_blank" rel="noopener noreferrer" href="https://dash.cloudflare.com/?to=/:account/r2/overview">Cloudflare → R2 → ${esc(B.seau)}</a>.</p></div>`;
+    <p class="sous">Voir ou télécharger : <a target="_blank" rel="noopener noreferrer" href="https://dash.cloudflare.com/?to=/:account/r2/overview">Cloudflare → R2 → ${esc(B.seau)}</a>.</p></div>
+  <h3>Où sont gardées les données ?</h3><div class="carte" style="padding:12px 14px">
+    <p><b>1. L'original : sur GitHub</b> (mis à jour par les robots, plusieurs fois par jour) :</p>
+    <ul><li>Immobilier : dépôt privé <b>Ah6259/immobilier-tunis</b>, dossiers <code>donnees/</code> (annonces du site) et <code>donnees-internes/</code> (archive de 6 à 12 mois, modèle de l'IA)</li>
+      <li>Prix des Eaux : dépôt <b>Ah6259/prix-eaux-tunisie</b>, dossier <code>data/</code></li>
+      <li>Snacks (gaufrettes, biscuits, chips) : dépôt privé <b>Ah6259/projets-ahmed</b>, dossier <code>prix gaufrettes biscuits chips/donnees/</code></li>
+      <li>Hygiène &amp; Maison : dépôt <b>Ah6259/prix-hygiene-maison</b>, dossier <code>donnees/</code></li></ul>
+    <p><b>2. La copie de secours : chez Cloudflare</b> (compte d'Ahmed, service R2, seau privé <b>${esc(B.seau)}</b>) : un dossier par dimanche (ex. <code>2026-12-01/</code>), et dedans un fichier compressé par site (<code>immobilier-tunis.tar.gz</code>…) avec la liste de ses fichiers et leur empreinte (<code>inventaire.json</code>). Personne d'autre ne peut la voir.</p>
+    <p><b>3. Sur le PC</b> : seulement une copie, mise à jour quand on fait « git pull » dans le dossier du site. Le PC peut rester éteint des mois : rien n'est perdu.</p>
+    <p class="sous">Récupérer une copie : Cloudflare → R2 → ${esc(B.seau)} → dossier de la date → Télécharger (fichier .tar.gz, s'ouvre avec 7-Zip), ou demander à Claude.</p></div>`;
   if (B.jours.length) h += `<div class="carte boite"><table class="cartes"><thead><tr><th>Date</th><th class="n">Taille</th><th>Contenu</th></tr></thead><tbody>${
     B.jours.map(j => `<tr><td>${dateFr(j.jour)}</td><td data-l="Taille" class="n"><span>${mo(j.octets)}</span></td><td data-l="Contenu"><span class="sous">${j.fichiers.map(f => esc(f.nom.replace(/\.tar\.gz.*$/, "")) + " " + mo(f.octets)).join(" · ")}</span></td></tr>`).join("")}</tbody></table></div>`;
   return h;

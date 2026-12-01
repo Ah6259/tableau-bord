@@ -191,7 +191,9 @@ function afficher() {
   const baisses = avec.filter(x => x.s.length > 1 && x.s[x.s.length - 1][1][0] < x.s[0][1][0] - 0.0005).length;
   const hausses = avec.filter(x => x.s.length > 1 && x.s[x.s.length - 1][1][0] > x.s[0][1][0] + 0.0005).length;
   const marques = [...new Set(D.produits.filter(p => produitPasseSauf(p, "marque", "prod") && p.m).map(p => p.m))].sort((x, y) => x.localeCompare(y, "fr"));
-  const nb = (sauf, f) => D.produits.filter(p => (sauf === "marque" ? produitPasseSauf(p, "marque", "prod") : produitPasseSauf(p, sauf)) && f(p)).length;
+  // 01/12/2026 : le nombre d'un menu compte comme le chiffre « suivis » (produits AVEC un prix sur la période choisie) : avant, un produit
+  // non revu depuis 7 jours comptait dans le menu (« Carrefour 161 ») mais pas dans le résultat (160) — essai_page.mjs le bloquait
+  const nb = (sauf, f) => D.produits.filter(p => (sauf === "marque" ? produitPasseSauf(p, "marque", "prod") : produitPasseSauf(p, sauf)) && f(p) && serie(p, b).length).length;
   // 16/11/2026 (Ahmed : « filtrer toutes les marques et leurs produits ») : le filtre Produit marche AUSSI sans marque choisie (tous les
   // produits, rangés par marque) ; une marque choisie = seulement ses produits, comme avant.
   const nomsProd = new Map(); for (const p of D.produits) if (produitPasseSauf(p, "prod")) { const k = cleProd(p), x = nomsProd.get(k) || {nom: p.n, m: p.m || "", ens: new Set()}; x.ens.add(p.e); nomsProd.set(k, x); }

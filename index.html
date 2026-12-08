@@ -150,6 +150,7 @@ function afficher(d) {
     <div class="carte"><b>${nf(ajoutes)}</b><span>éléments ajoutés aujourd'hui par les robots</span></div>
     <div class="carte"><b>${nf(d.personnes.length)}</b><span>clients et abonnés</span></div>
     ${d.depenses && Object.keys(d.depenses.par_mois).length ? `<div class="carte"><b>${Object.entries(d.depenses.par_mois).map(([dv, v]) => montant(v, dv)).join(" + ")}</b><span>d’abonnements par mois</span></div>` : ""}
+    ${d.visites ? `<div class="carte"><b class="plus">${nf(d.visites.vraies)}</b><span>pages vues par de vraies personnes en 7 jours (+ ${nf(d.visites.robots)} de robots probables)</span></div>` : ""}
     ${d.sauvegardes ? `<div class="carte"><b class="${d.sauvegardes.pourcent > 80 ? "moins" : "plus"}">${mo(d.sauvegardes.reste)}</b><span>libres sur 10 Go (sauvegardes Cloudflare)</span></div>` : ""}
     ${d.minutes ? `<div class="carte"><b class="${d.minutes.fin_prevue ? "moins" : "plus"}">${nf(d.minutes.reste)}</b><span>minutes GitHub restantes sur ${nf(d.minutes.quota)}</span></div>` : ""}
   </div>`;
@@ -164,6 +165,7 @@ function afficher(d) {
   h += sectionMinutes(d.minutes);
   h += sectionDepenses(d.depenses);
   h += sectionReseaux(d.reseaux);
+  h += sectionVisites(d.visites);
   h += sectionSauvegardes(d.sauvegardes);
   h += tableRobots(sources, "Panne chez la source (rien à réparer chez nous)", "Le site d'où le robot lit ses données (ministère, Douane…) ne répond plus : les anciennes données restent en ligne, le robot reprend seul quand la source revient.", "at", "src");
   h += tableRobots(arretes, "Robots qui ne tournent plus", "Plus aucun passage depuis 7 jours : jamais comptés rouges.", "in", "arr");
@@ -263,6 +265,17 @@ function sectionDepenses(D) {
     D.paiements.map(p => `<tr><td>${dateFr(p.date)}</td><td data-l="Pour"><span>${esc(p.nom || "—")}</span></td><td data-l="Montant" class="n"><span>${montant(p.montant, p.devise)}</span></td><td data-l="Note"><span>${esc(p.note || "")}</span></td></tr>`).join("")}</tbody></table></div>`
     : `<div class="carte vide" style="padding:12px 14px">Aucun paiement noté pour le moment : dites à Claude « j'ai payé X pour Y le JJ/MM », il l'ajoute.</div>`;
   return h;
+}
+// 08/12/2026 (Ahmed : « 430 visites, c'est peut-être un robot ») : visites des 7 jours, robots probables à part (règle § 45 point 5)
+function sectionVisites(V) {
+  if (!V || !V.jours) return "";
+  const pages = p => esc(String(p).replace(/^\//, "").replace(/-tunisie|-tunis/, ""));
+  return `<h2>Visites des 7 derniers jours</h2><div class="sous" style="margin:-4px 0 8px">Pages vues (GoatCounter). « Robots probables » = une vague de ${V.seuil} visites ou plus sur une même page en une heure (centres de données, pas de vraies personnes).</div>
+  <details class="carte" style="padding:12px 14px"><summary><b>${nf(V.vraies)}</b> vraies · <b class="moins">${nf(V.robots)}</b> robots probables · ${nf(V.total)} en tout</summary>
+  <div class="boite" style="margin-top:8px"><table class="cartes"><thead><tr><th>Jour</th><th class="n">Vraies</th><th class="n">Robots probables</th><th class="n">Total</th></tr></thead><tbody>${
+    V.jours.map(j => `<tr><td>${dateFr(j.jour)}</td><td data-l="Vraies" class="n"><span>${nf(j.vraies)}</span></td><td data-l="Robots probables" class="n"><span>${j.robots ? `<b class="moins">${nf(j.robots)}</b>` : "0"}</span></td><td data-l="Total" class="n"><span>${nf(j.total)}</span></td></tr>`).join("")}</tbody></table></div>
+  ${V.vagues.length ? `<p style="margin:10px 0 4px"><b>Vagues de robots</b></p><ul style="margin:0;padding-left:20px">${V.vagues.map(v => `<li>${dateFr(v.jour)} vers ${v.heure_tunis} h : ${nf(v.visites)} sur ${pages(v.page)}</li>`).join("")}</ul>` : ""}
+  </details>`;
 }
 // 01/12/2026 (Ahmed : « combien il reste des 10 Go ») : sauvegardes des données de prix chez Cloudflare R2 (robot sauvegarde du dimanche, SAUV.1)
 function mo(o) { return o >= 2 ** 30 ? (o / 2 ** 30).toLocaleString("fr-FR", {maximumFractionDigits: 2}) + " Go" : (o / 2 ** 20).toLocaleString("fr-FR", {maximumFractionDigits: 1}) + " Mo"; }

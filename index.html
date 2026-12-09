@@ -75,6 +75,15 @@ details.section>.corps>.sous:first-child{margin-top:0!important}
  table.cartes tr.det td{display:block;text-align:left;font-weight:400;font-size:13px}
  table.cartes tr.det td::before{content:none}
 }
+/* Clients et abonnés par catégorie + Pass expirés (PASS.EXPIRES, 09/12/2026) */
+.filtre-clients{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.filtre-clients button{font:inherit;font-size:14px;min-height:40px;padding:6px 14px;border-radius:99px;border:1px solid var(--ligne);background:var(--carte);color:var(--texte);cursor:pointer}
+.filtre-clients button[aria-pressed="true"]{background:var(--bleuf);color:var(--bleu);border-color:var(--bleu);font-weight:600}
+details.cat{margin:8px 0;padding:0}
+details.cat>summary{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:10px 14px;min-height:44px}
+details.cat>summary .nb{font-size:13px;color:var(--doux)}
+details.cat>.boite,details.cat>details.exp{margin:0 10px 10px}
+details.exp>summary{padding:8px 4px;font-weight:600;color:var(--orange)}
 </style>
 </head>
 <body>
@@ -140,7 +149,6 @@ function afficher(d) {
   const attente = S.flatMap(s => s.robots.filter(r => etat(r) === "attend").map(r => ({...r, site:s.nom})));
   const arretes = S.flatMap(s => s.robots.filter(r => etat(r) === "arrete").map(r => ({...r, site:s.nom})));
   const sources = S.flatMap(s => s.robots.filter(r => etat(r) === "source").map(r => ({...r, site:s.nom})));
-  const passActifs = S.reduce((t, s) => t + ((s.pass && s.pass.pass) || 0), 0);
   const ajoutes = S.reduce((t, s) => t + (s.ajout_robot || 0), 0);
   let h = `<div class="haut"><div><h1>Tableau de bord</h1><div class="sous">Chiffres du ${esc(d.genere)} (mis à jour chaque matin par le robot)</div></div>
     <div class="boutons-haut"><a class="sec lien-gc" target="_blank" rel="noopener noreferrer" href="https://prix-eaux-tunisie.goatcounter.com/?hl-period=day&amp;group=hour&amp;period-start=${aujTunis()}&amp;period-end=${aujTunis()}">📊 Visites du jour (GoatCounter)</a>
@@ -152,9 +160,8 @@ function afficher(d) {
     <div class="carte"><b class="${rouges.length ? "moins" : "plus"}">${rouges.length}</b><span>robot(s) à réparer</span></div>
     ${d.croissance ? `<div class="carte"><b class="${d.croissance.alertes.length ? "moins" : "plus"}">${d.croissance.alertes.length}</b><span>site(s) qui n'ajoutent plus rien</span></div>` : ""}
     <div class="carte"><b style="color:var(--orange)">${attente.length}</b><span>réparé(s), attendent leur prochain passage</span></div>
-    <div class="carte"><b>${nf(passActifs)}</b><span>Pass actifs</span></div>
+    ${carteClients(d.personnes)}
     <div class="carte"><b>${nf(ajoutes)}</b><span>éléments ajoutés aujourd'hui par les robots</span></div>
-    <div class="carte"><b>${nf(d.personnes.length)}</b><span>clients et abonnés</span></div>
     ${d.depenses && Object.keys(d.depenses.par_mois).length ? `<div class="carte"><b>${Object.entries(d.depenses.par_mois).map(([dv, v]) => montant(v, dv)).join(" + ")}</b><span>d’abonnements par mois</span></div>` : ""}
     ${d.visites ? `<div class="carte"><b class="plus">${nf(d.visites.vraies)}</b><span>pages vues par de vraies personnes en 7 jours (+ ${nf(d.visites.robots)} de robots probables)</span></div>` : ""}
     ${d.sauvegardes ? `<div class="carte"><b class="${d.sauvegardes.pourcent > 80 ? "moins" : "plus"}">${mo(d.sauvegardes.reste)}</b><span>libres sur 10 Go (sauvegardes Cloudflare)</span></div>` : ""}
@@ -219,16 +226,14 @@ function afficher(d) {
     <div class="boite"><table class="cartes"><thead><tr><th>N°</th><th>Partie</th><th>Quoi</th><th>Qui</th></tr></thead><tbody>${
     T.taches.map(t => `<tr><td>${esc(t.n)}</td><td data-l="Partie"><span>${esc(t.partie)}</span></td><td data-l="Quoi"><span>${esc(t.quoi)}</span></td><td data-l="Qui"><span>${esc(t.qui || "—")}</span></td></tr>`).join("")}</tbody></table></div></details>`;
 
-  h += `<h2>Clients et abonnés</h2><div class="sous" style="margin:-4px 0 8px">Personnes enregistrées dans les dépôts privés. Les demandes de Pass pas encore payées arrivent par e-mail (Formspree) : elles ne sont pas ici.</div>
-    <div class="carte boite"><table class="cartes"><thead><tr><th>Nom</th><th>Contact</th><th>Site</th><th>Type</th><th>Code</th><th>Début</th><th>Fin</th><th>Statut</th></tr></thead><tbody>${
-    d.personnes.length ? d.personnes.map(p => `<tr><td>${esc(p.nom || "(sans nom)")}</td><td data-l="Contact"><span>${esc(p.contact || "—")}</span></td><td data-l="Site"><span>${esc(p.site)}</span></td><td data-l="Type"><span>${esc(p.type)}</span></td><td data-l="Code"><span>${esc(p.code || "—")}</span></td><td data-l="Début"><span>${dateFr(p.debut)}</span></td><td data-l="Fin"><span>${dateFr(p.fin)}</span></td><td data-l="Statut"><span>${p.statut ? `<span class="p ${/actif|paye|alerte/.test(p.statut) ? "ok" : "at"}">${esc(p.statut)}</span>` : "—"}</span></td></tr>`).join("")
-    : `<tr><td colspan="8" class="vide">Personne pour l'instant.</td></tr>`}</tbody></table></div>`;
+  h += sectionClients(d.personnes);
 
   h += sectionCercle(d.cercle);
 
   if (d.erreurs && d.erreurs.length) h += `<h2>Lectures en échec</h2><div class="carte" style="padding:12px 14px"><ul class="sous">${d.erreurs.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>`;
   $("#tdb").innerHTML = h;
   compacter($("#tdb"));
+  brancherFiltreClients(d.personnes);
   document.querySelectorAll("tr.site").forEach(tr => tr.addEventListener("click", () => { const x = document.getElementById(tr.dataset.d); x.hidden = !x.hidden; }));
   $("#sortir").addEventListener("click", () => { ecrire("tdb-code", null); location.reload(); });
   { const sel = document.getElementById("tri-google"); const z = document.getElementById("sec-classement");
@@ -327,6 +332,7 @@ function sectionReseaux(R) {
   <div class="carte boite"><table class="cartes"><thead><tr><th>Site</th><th>Réseau</th><th class="n">Publications</th><th class="n">Vues</th><th class="n">Médiane</th><th>Format le plus vu</th></tr></thead><tbody>${
     R.lignes.map(l => `<tr><td>${esc(l.site)}</td><td data-l="Réseau"><span>${esc(l.reseau)}</span></td><td data-l="Publications" class="n"><span>${l.publications}</span></td><td data-l="Vues" class="n"><span>${l.vues.toLocaleString("fr-FR")}</span></td><td data-l="Médiane" class="n"><span>${l.mediane}</span></td><td data-l="Format le plus vu"><span>${l.meilleur ? esc(l.meilleur.format) + " (" + l.meilleur.mediane + ")" : "—"}</span></td></tr>`).join("")}</tbody></table></div>`;
 }
+// 06/12/2026 : bilan chaque semaine (lundi), le grand bilan de 6 mois reste à part.
 // 23/11/2026 (Ahmed : « une section à la fin du tableau de bord, mise à jour tous les 6 mois, pour voir si ça progresse ou s'il y a bien
 // un cercle économique, sinon trouver des solutions ; on pourra y ajouter des solutions au fur et à mesure ») : lu dans tableau de bord/cercle.json
 const VERDICTS = {depart: ["in", "point de départ"], progresse: ["ok", "ça progresse"], stagne: ["at", "ça stagne"], recule: ["ko", "ça recule"]};
@@ -336,7 +342,12 @@ function sectionCercle(C) {
   const b = C.bilans[0], val = v => v == null ? "pas encore mesuré" : nf(v);
   const ev = k => C.evolution[k] == null ? "" : ` <span class="${C.evolution[k] > 0 ? "plus" : C.evolution[k] < 0 ? "moins" : "sous"}">(${C.evolution[k] > 0 ? "+" : ""}${nf(C.evolution[k])} depuis le bilan d'avant)</span>`;
   const badge = (t, k) => { const [cls, lib] = t[k] || ["in", esc(k || "?")]; return `<span class="p ${cls}">${lib}</span>`; };
-  let h = `<h2>Cercle économique</h2><div class="sous" style="margin:-4px 0 8px">Nos sites s'envoient-ils leurs visiteurs, et l'argent commence-t-il à tourner ? Bilan tous les 6 mois, mêmes mesures à chaque fois (document « ${esc(C.document || "cercle economique Clicvia.md")} »). Prochain bilan : <b>${dateFr(C.prochain)}</b>${C.en_retard ? ` <span class="p ko">à faire</span>` : ""}.</div>`;
+  let h = `<h2>Cercle économique</h2><div class="sous" style="margin:-4px 0 8px">Nos sites s'envoient-ils leurs visiteurs, et l'argent commence-t-il à tourner ? Bilan <b>chaque semaine (le lundi)</b>, mêmes mesures sur 7 et 30 jours (document « ${esc(C.document || "cercle economique Clicvia.md")} »). Grand bilan de 6 mois à part : prochain le <b>${dateFr(C.prochain)}</b>${C.en_retard ? ` <span class="p ko">à faire</span>` : ""}.</div>`;
+  // 06/12/2026 (Ahmed : « chaque semaine ») : dernier bilan HEBDOMADAIRE (date, verdict, résumé, lien) + prochain lundi ; rouge si plus de 8 jours
+  const H = C.hebdo;
+  if (H) h += `<div class="carte" style="padding:12px 14px;margin-bottom:8px${H.en_retard ? ";border-color:var(--rouge)" : ""}"><p style="margin:0 0 4px"><b>Bilan de la semaine</b> ${H.dernier ? `du ${dateFr(H.dernier.date)} ${badge(VERDICTS, H.dernier.verdict)}` : `<span class="p ko">aucun encore</span>`}${H.en_retard ? ` <span class="p ko">en retard${H.age_jours != null ? " (" + H.age_jours + " jours)" : ""}</span>` : H.a_faire ? ` <span class="p at">à faire</span>` : ""}</p>
+    ${H.dernier ? `<p style="margin:0 0 4px">${esc(H.dernier.resume || "")}</p>${H.dernier.lien ? `<p style="margin:0 0 4px"><a href="${esc(H.dernier.lien)}" target="_blank" rel="noopener">Lire le bilan complet ↗</a></p>` : ""}` : ""}
+    <p class="sous" style="margin:0">Prochain bilan de la semaine : <b>${dateFr(H.prochain)}</b> (lundi). Répondez « fais N » / « non N » aux solutions du bilan.</p></div>`;
   if (b) h += `<div class="carte" style="padding:12px 14px"><p><b>Bilan du ${dateFr(b.date)}${b.titre ? " — " + esc(b.titre) : ""}</b> ${badge(VERDICTS, b.verdict)}</p><p>${esc(b.resume || "")}</p>
     <ul>${C.mesures.map(m => `<li>${esc(m.nom)} : <b>${val((b.mesures || {})[m.cle])}</b>${ev(m.cle)}</li>`).join("")}</ul>
     ${b.detail ? `<p class="sous">${esc(b.detail)}</p>` : ""}</div>`;
@@ -532,6 +543,67 @@ function detail(s) {
 // premiers mots) ; branché après chaque affichage, sans toucher au code qui dessine les cases.
 // 22/11/2026 (règle générale § 66) : chaque titre <h2> devient une partie repliée (fermée au départ, titre + nombre) ;
 // ce qu'on a ouvert reste ouvert pendant la visite (OUVERTES) ; les cases du haut ouvrent la partie et y descendent.
+/*CLIENTS-DEBUT*/
+// Clients et abonnés (Ahmed, 09/12/2026) : (1) la case du haut et la partie affichent LES MÊMES nombres (avant : « 1 » = Pass payés en cours
+// des compteurs des robots, « 9 » = toutes les lignes, alertes gratuites comprises) ; (2) une ligne repliable par catégorie (actifs / expirés) ;
+// (3) Pass expirés repliés, avec « contacté le … » et la prochaine relance (PASS.EXPIRES, pass_expires.py) ; (4) filtre Tous / Payés / Non payés.
+const FILTRES_PAIEMENT = {tous: () => true, payes: p => p.paiement === "payé" || p.paiement === "offert", non: p => p.paiement === "non payé"};
+const NOMS_FILTRES = {tous: "Tous", payes: "Payés", non: "Non payés"};
+let filtreClients = "tous";
+const etatClient = p => p.etat || (p.fin ? (p.fin < aujTunis() ? "expiré" : "actif") : "sans Pass");
+const pl = (n, s) => nf(n) + " " + s + (n > 1 ? "s" : "");
+function comptesClients(personnes, filtre = "tous") {
+  const liste = (personnes || []).filter(FILTRES_PAIEMENT[filtre] || FILTRES_PAIEMENT.tous);
+  return {liste, total: liste.length, actifs: liste.filter(p => etatClient(p) === "actif").length,
+          expires: liste.filter(p => etatClient(p) === "expiré").length, sans: liste.filter(p => etatClient(p) === "sans Pass").length};
+}
+function carteClients(personnes) {
+  const c = comptesClients(personnes);
+  return `<div class="carte"><b>${pl(c.actifs, "actif")} / ${nf(c.total)}</b><span>Pass actifs / clients et abonnés (${pl(c.expires, "expiré")})</span></div>`;
+}
+function contactTexte(p) {
+  if (!p.contacte) return `<span class="p at">non</span>`;
+  const quoi = p.numero === 0 ? (p.par === "Telegram" ? "message de fin, Telegram" : "e-mail de fin") : "relance " + p.numero;
+  return `<span class="p ok">le ${dateFr(p.dernier_contact)}</span> (${esc(quoi)})`;
+}
+function relanceTexte(p) {
+  if (!p.prochaine) return "plus relancé";
+  if (/impossible/.test(p.relance || "")) return esc(p.relance);
+  return dateFr(p.prochaine) + (p.relance && p.relance !== "prévue" ? ` — ${esc(p.relance)}` : "");
+}
+function ligneClient(p) {
+  return `<tr><td>${esc(p.nom || "(sans nom)")}</td><td data-l="Contact"><span>${esc(p.contact || "—")}</span></td><td data-l="Type"><span>${esc(p.type)}</span></td><td data-l="Code"><span>${esc(p.code || "—")}</span></td><td data-l="Début"><span>${dateFr(p.debut)}</span></td><td data-l="Fin"><span>${dateFr(p.fin)}</span></td><td data-l="Paiement"><span>${esc(p.paiement || "—")}</span></td><td data-l="Statut"><span>${p.statut ? `<span class="p ${/actif|paye|alerte/.test(p.statut) ? "ok" : "at"}">${esc(p.statut)}</span>` : "—"}</span></td></tr>`;
+}
+function ligneExpire(p) {
+  return `<tr class="expire"><td>${esc(p.nom || "(sans nom)")}</td><td data-l="Contact"><span>${esc(p.contact || "—")}</span></td><td data-l="Type"><span>${esc(p.type)}</span></td><td data-l="Code"><span>${esc(p.code || "—")}</span></td><td data-l="Expiré le"><span>${dateFr(p.fin)}</span></td><td data-l="Paiement"><span>${esc(p.paiement || "—")}</span></td><td data-l="Contacté"><span>${contactTexte(p)}</span></td><td data-l="Prochaine relance"><span>${relanceTexte(p)}</span></td></tr>`;
+}
+function corpsClients(personnes, filtre) {
+  const c = comptesClients(personnes, filtre);
+  if (!c.total) return `<div class="carte vide" style="padding:12px 14px">Personne pour l'instant${filtre === "tous" ? "" : " (" + NOMS_FILTRES[filtre].toLowerCase() + ")"}.</div>`;
+  const cats = [...new Set(c.liste.map(p => p.site))];
+  return `<div class="sous" data-total="${c.total}">${NOMS_FILTRES[filtre]} : ${pl(c.actifs, "actif")} · ${pl(c.expires, "expiré")} · ${nf(c.sans)} sans Pass · ${nf(c.total)} en tout</div>` + cats.map(site => {
+    const l = c.liste.filter(p => p.site === site), exp = l.filter(p => etatClient(p) === "expiré"), autres = l.filter(p => etatClient(p) !== "expiré");
+    const nA = l.filter(p => etatClient(p) === "actif").length, nS = l.length - nA - exp.length;
+    return `<details class="carte cat" data-site="${esc(site)}" data-total="${l.length}"><summary><b>${esc(site)}</b><span class="nb">${pl(nA, "actif")} · ${pl(exp.length, "expiré")}${nS ? ` · ${nf(nS)} sans Pass` : ""}</span></summary>` +
+      (autres.length ? `<div class="boite"><table class="cartes"><thead><tr><th>Nom</th><th>Contact</th><th>Type</th><th>Code</th><th>Début</th><th>Fin</th><th>Paiement</th><th>Statut</th></tr></thead><tbody>${autres.map(ligneClient).join("")}</tbody></table></div>` : "") +
+      (exp.length ? `<details class="exp"><summary>Pass expirés (${exp.length})</summary><div class="boite"><table class="cartes"><thead><tr><th>Nom</th><th>Contact</th><th>Type</th><th>Code</th><th>Expiré le</th><th>Paiement</th><th>Contacté</th><th>Prochaine relance</th></tr></thead><tbody>${exp.map(ligneExpire).join("")}</tbody></table></div></details>` : "") +
+      `</details>`;
+  }).join("");
+}
+function sectionClients(personnes) {
+  const c = comptesClients(personnes);
+  return `<h2>Clients et abonnés (${c.total})</h2><div class="sous" style="margin:-4px 0 8px">Personnes enregistrées dans les dépôts privés, par catégorie. Pass expiré : e-mail le jour de la fin puis 3 relances tous les 14 jours (contact noté par le robot). Les demandes de Pass pas encore enregistrées arrivent par e-mail : elles ne sont pas ici.</div>
+    <div class="filtre-clients" role="group" aria-label="Filtrer les clients">${Object.entries(NOMS_FILTRES).map(([k, n]) => `<button type="button" data-filtre="${k}" aria-pressed="${k === filtreClients}">${n}</button>`).join("")}</div>
+    <div id="clients-corps">${corpsClients(personnes, filtreClients)}</div>`;
+}
+function brancherFiltreClients(personnes) {
+  document.querySelectorAll(".filtre-clients button").forEach(b => b.addEventListener("click", () => {
+    filtreClients = b.dataset.filtre;
+    document.querySelectorAll(".filtre-clients button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    document.getElementById("clients-corps").innerHTML = corpsClients(personnes, filtreClients);
+  }));
+}
+/*CLIENTS-FIN*/
 const OUVERTES = new Set();
 function compacter(racine) {
   [...racine.children].filter(e => e.tagName === "H2").forEach(h2 => {

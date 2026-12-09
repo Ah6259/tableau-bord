@@ -51,6 +51,11 @@ details.section[open]>summary::before{transform:rotate(90deg)}
 details.section>summary h2{margin:0;font-size:16px;flex:1;min-width:0}
 details.section>summary .compte{flex:none;font-size:12px;font-weight:600;color:var(--bleu);background:var(--bleuf);border-radius:99px;padding:2px 9px;white-space:nowrap}
 details.section>summary:hover{background:var(--fond)}
+details.section.alarme{border-color:var(--rouge);background:var(--rougef)}
+details.section.alarme>summary h2{color:var(--rouge)}
+details.section.alarme>summary .compte{color:var(--rouge);background:var(--carte)}
+details.section.alarme>summary::before{color:var(--rouge)}
+details.section.alarme>.corps .carte,details.section.alarme table{background:var(--carte)}
 details.section[open]>summary{border-bottom:1px solid var(--ligne);border-radius:12px 12px 0 0}
 details.section>.corps{padding:8px 14px 14px;min-width:0}
 details.section>.corps>.sous:first-child{margin-top:0!important}
@@ -145,6 +150,7 @@ function afficher(d) {
     <div class="carte"><b class="plus">${S.filter(s => /^autonome/.test((s.autonomie || {}).niveau)).length} / ${S.length}</b><span>sites autonomes</span></div>
     ${caseGoogle(d.classement)}
     <div class="carte"><b class="${rouges.length ? "moins" : "plus"}">${rouges.length}</b><span>robot(s) à réparer</span></div>
+    ${d.croissance ? `<div class="carte"><b class="${d.croissance.alertes.length ? "moins" : "plus"}">${d.croissance.alertes.length}</b><span>site(s) qui n'ajoutent plus rien</span></div>` : ""}
     <div class="carte"><b style="color:var(--orange)">${attente.length}</b><span>réparé(s), attendent leur prochain passage</span></div>
     <div class="carte"><b>${nf(passActifs)}</b><span>Pass actifs</span></div>
     <div class="carte"><b>${nf(ajoutes)}</b><span>éléments ajoutés aujourd'hui par les robots</span></div>
@@ -158,6 +164,7 @@ function afficher(d) {
     liste.map((r, i) => `<tr class="site" data-d="${pre}${i}"><td>${esc(r.site)}</td><td data-l="Robot"><span><span class="p ${cls}">${esc(r.nom)} ▸</span></span></td><td data-l="Dépôt"><span>${esc(r.depot)}</span></td><td data-l="Dernier passage"><span>${dateFr(r.date)}</span></td></tr>
       <tr class="det" id="${pre}${i}" hidden><td colspan="4">${r.reparation ? `<p><b>Réparation envoyée</b> le ${esc(r.reparation.date)} (${esc(r.reparation.depot)}) : ${esc(r.reparation.message)}</p>` : ""}${cause(r)}</td></tr>`).join("")}</tbody></table></div>`;
 
+  h += sectionCroissance(d.croissance);
   h += tableRobots(rouges, "Robots à réparer", "Touchez un robot pour voir la cause.", "ko", "cause");
   h += tableRobots(attente, "Réparés, attendent leur prochain passage", "En échec avant la réparation : ils redeviennent verts seuls à leur prochain passage.", "at", "att");
   h += sectionClassement(d);
@@ -279,6 +286,20 @@ function sectionVisites(V) {
 }
 // 01/12/2026 (Ahmed : « combien il reste des 10 Go ») : sauvegardes des données de prix chez Cloudflare R2 (robot sauvegarde du dimanche, SAUV.1)
 function mo(o) { return o >= 2 ** 30 ? (o / 2 ** 30).toLocaleString("fr-FR", {maximumFractionDigits: 2}) + " Go" : (o / 2 ** 20).toLocaleString("fr-FR", {maximumFractionDigits: 1}) + " Mo"; }
+// TDB.CROISSANCE (09/12/2026, Ahmed : « si un site n'ajoute plus rien, le problème doit apparaître ») : en haut, rouge, repliée (§ 66)
+function sectionCroissance(C) {
+  if (!C) return "";
+  const A = C.alertes || [], S = C.suivis || [];
+  const jours = x => `${x.au_moins ? "au moins " : ""}${nf(x.jours)} jour${x.jours > 1 ? "s" : ""}`;
+  const resume = A.length ? A.map(x => `${esc(x.nom)} : rien d'ajouté depuis ${jours(x)}`).join(" · ") : `les ${S.length} sites suivis ont grandi à leur rythme`;
+  return `<details class="section croissance${A.length ? " alarme" : ""}"><summary><h2>${A.length ? `⚠ Sites qui n'ajoutent plus rien<br><span style="font-size:13px;font-weight:600">${resume}</span>` : "Sites qui grandissent"}</h2><span class="compte">${A.length ? A.length + " en alarme" : "0 alarme"} / ${S.length}</span></summary>
+    <div class="corps">${A.length ? "" : `<p class="plus" style="margin-top:0">${resume}</p>`}
+    <div class="sous" style="margin:0 0 8px">Chaque site qui doit grandir a un seuil selon son rythme. Au-delà, il passe ici en rouge et une ligne est écrite dans « defauts a reparer.json » : la session Claude suivante cherche pourquoi et répare.</div>
+    <table class="cartes"><thead><tr><th>Site</th><th class="n">Rien d'ajouté depuis</th><th class="n">Seuil</th><th>Dernier ajout</th><th class="n">Total</th></tr></thead><tbody>${
+    [...A, ...S.filter(x => !A.some(a => a.id === x.id)).sort((a, b) => b.jours / b.seuil - a.jours / a.seuil)].map(x => { const ko = x.jours >= x.seuil;
+      return `<tr><td>${esc(x.nom)}</td><td data-l="Rien d'ajouté depuis" class="n"><span><span class="p ${ko ? "ko" : "ok"}">${jours(x)}</span></span></td><td data-l="Seuil" class="n"><span>${nf(x.seuil)} j</span></td><td data-l="Dernier ajout"><span>${dateFr(x.dernier_ajout)}</span></td><td data-l="Total" class="n"><span>${nf(x.total)} <span class="sous">${esc(x.unite || "")}</span></span></td></tr>`; }).join("")}</tbody></table></div></details>`;
+}
+
 function sectionSauvegardes(B) {
   if (!B) return "";
   const pc = Math.min(100, B.pourcent);

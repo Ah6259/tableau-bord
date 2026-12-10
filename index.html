@@ -164,6 +164,7 @@ function afficher(d) {
     <div class="carte"><b>${nf(ajoutes)}</b><span>éléments ajoutés aujourd'hui par les robots</span></div>
     ${d.depenses && Object.keys(d.depenses.par_mois).length ? `<div class="carte"><b>${Object.entries(d.depenses.par_mois).map(([dv, v]) => montant(v, dv)).join(" + ")}</b><span>d’abonnements par mois</span></div>` : ""}
     ${d.visites ? `<div class="carte"><b class="plus">${nf(d.visites.vraies)}</b><span>pages vues par de vraies personnes en 7 jours (+ ${nf(d.visites.robots)} de robots probables)</span></div>` : ""}
+    ${d.bing && d.bing.dernier && d.bing.dernier.semaine ? `<div class="carte"><b class="plus">${nf(d.bing.dernier.semaine.clics)}</b><span>clics Bing en 7 jours</span></div>` : d.bing && !d.bing.etat.ok ? `<div class="carte"><b class="moins">Bing</b><span>relevé impossible (voir « Bing »)</span></div>` : ""}
     ${d.sauvegardes ? `<div class="carte"><b class="${d.sauvegardes.pourcent > 80 ? "moins" : "plus"}">${mo(d.sauvegardes.reste)}</b><span>libres sur 10 Go (sauvegardes Cloudflare)</span></div>` : ""}
     ${d.minutes ? `<div class="carte"><b class="${d.minutes.fin_prevue ? "moins" : "plus"}">${nf(d.minutes.reste)}</b><span>minutes GitHub restantes sur ${nf(d.minutes.quota)}</span></div>` : ""}
   </div>`;
@@ -180,6 +181,7 @@ function afficher(d) {
   h += sectionDepenses(d.depenses);
   h += sectionReseaux(d.reseaux);
   h += sectionVisites(d.visites);
+  h += sectionBing(d.bing);
   h += sectionSauvegardes(d.sauvegardes);
   h += tableRobots(sources, "Panne chez la source (rien à réparer chez nous)", "Le site d'où le robot lit ses données (ministère, Douane…) ne répond plus : les anciennes données restent en ligne, le robot reprend seul quand la source revient.", "at", "src");
   h += tableRobots(arretes, "Robots qui ne tournent plus", "Plus aucun passage depuis 7 jours : jamais comptés rouges.", "in", "arr");
@@ -289,6 +291,26 @@ function sectionVisites(V) {
   ${V.vagues.length ? `<p style="margin:10px 0 4px"><b>Vagues de robots</b></p><ul style="margin:0;padding-left:20px">${V.vagues.map(v => `<li>${dateFr(v.jour)} vers ${v.heure_tunis} h : ${nf(v.visites)} sur ${pages(v.page)}</li>`).join("")}</ul>` : ""}
   </details>`;
 }
+/*BING-DEBUT*/// CE.BING (10/12/2026, oui d'Ahmed) : Bing envoie bien plus de visiteurs que Google ; relevé chaque semaine (bing.py, copie lisible lisible/bing.json)
+function sectionBing(B) {
+  if (!B || !B.etat) return "";
+  const E = B.etat, D = B.dernier || {}, S = D.semaine, G = D.goatcounter || {};
+  const court = u => esc(String(u).replace(/^https?:\/\//, "").replace(/\/$/, ""));
+  const evol = (a, b) => b == null ? "" : a > b ? ` <span class="plus">(+${nf(a - b)})</span>` : a < b ? ` <span class="moins">(${nf(a - b)})</span>` : " (=)";
+  const resume = S ? `<b>${nf(S.clics)}</b> clics · ${nf(S.affichages)} affichages (7 j)${G["7j"] != null ? ` · <b>${nf(G["7j"])}</b> visiteurs venus de Bing` : ""}` : (E.ok ? "pas encore de chiffres" : "<b class=\"moins\">relevé impossible</b>");
+  const ligne = (x, k) => `<tr><td>${k === "url" ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${court(x.url)}</a>` : esc(x[k])}</td><td data-l="Clics" class="n"><span>${nf(x.clics)}</span></td><td data-l="Affichages" class="n"><span>${nf(x.affichages)}</span></td><td data-l="Place moyenne" class="n"><span>${x.position == null ? "—" : String(x.position).replace(".", ",")}</span></td></tr>`;
+  const tab = (titre, L, k, col) => !L || !L.length ? "" : `<p style="margin:12px 0 4px"><b>${titre}</b></p><div class="boite"><table class="cartes"><thead><tr><th>${col}</th><th class="n">Clics</th><th class="n">Affichages</th><th class="n">Place moyenne</th></tr></thead><tbody>${L.map(x => ligne(x, k)).join("")}</tbody></table></div>`;
+  const sites = Object.entries(D.par_site || {});
+  return `<h2>Bing : clics de la semaine</h2><div class="sous" style="margin:-4px 0 8px">Bing Webmaster Tools (lecture seule), relu tous les 7 jours. Bing envoie bien plus de visiteurs que Google : on renforce d'abord les pages que Bing montre déjà.</div>
+  <details class="carte" style="padding:12px 14px"><summary>${resume}</summary>
+  ${E.ok ? "" : `<p class="moins" style="margin:8px 0"><b>⚠ ${esc(E.erreur || "relevé raté")}</b></p>`}
+  ${D.jour ? `<p class="sous" style="margin:8px 0">Relevé du ${dateFr(D.jour)}${S ? ` ; semaine du ${dateFr(S.debut)} au ${dateFr(S.fin)} : ${nf(S.clics)} clics${evol(S.clics, (S.avant || {}).clics)}, ${nf(S.affichages)} affichages${evol(S.affichages, (S.avant || {}).affichages)} par rapport aux 7 jours d'avant` : ""}${G["30j"] != null ? ` ; GoatCounter : ${nf(G["7j"])} visiteurs venus de Bing en 7 jours, ${nf(G["30j"])} en 30 jours` : ""}.</p>` : ""}
+  ${sites.length ? `<p style="margin:12px 0 4px"><b>Par site</b> <span class="sous">(${D.periode_pages ? `du ${dateFr(D.periode_pages[0])} au ${dateFr(D.periode_pages[1])}` : ""})</span></p><div class="boite"><table class="cartes"><thead><tr><th>Site</th><th class="n">Clics</th><th class="n">Affichages</th><th class="n">Pages vues dans Bing</th></tr></thead><tbody>${sites.map(([h, v]) => `<tr><td>${esc(h)}</td><td data-l="Clics" class="n"><span>${nf(v.clics)}</span></td><td data-l="Affichages" class="n"><span>${nf(v.affichages)}</span></td><td data-l="Pages" class="n"><span>${nf(v.pages)}</span></td></tr>`).join("")}</tbody></table></div>` : ""}
+  ${tab("Les 10 pages que Bing montre le plus (à renforcer d'abord)", D.a_renforcer, "url", "Page")}
+  ${tab("Recherches principales", (D.requetes || []).slice(0, 15), "requete", "Recherche")}
+  </details>`;
+}
+/*BING-FIN*/
 // 01/12/2026 (Ahmed : « combien il reste des 10 Go ») : sauvegardes des données de prix chez Cloudflare R2 (robot sauvegarde du dimanche, SAUV.1)
 function mo(o) { return o >= 2 ** 30 ? (o / 2 ** 30).toLocaleString("fr-FR", {maximumFractionDigits: 2}) + " Go" : (o / 2 ** 20).toLocaleString("fr-FR", {maximumFractionDigits: 1}) + " Mo"; }
 // TDB.CROISSANCE (09/12/2026, Ahmed : « si un site n'ajoute plus rien, le problème doit apparaître ») : en haut, rouge, repliée (§ 66)

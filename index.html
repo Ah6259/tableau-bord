@@ -645,8 +645,13 @@ function compacter(racine) {
 }
 window.addEventListener("beforeprint", () => document.querySelectorAll("details.section").forEach(d => { d.dataset.avant = d.open ? "1" : ""; d.open = true; }));
 window.addEventListener("afterprint", () => document.querySelectorAll("details.section").forEach(d => { d.open = d.dataset.avant === "1"; }));
-const CASES = [[/sites en ligne/i, /^Sites/], [/Google/i, /^Classement Google/], [/autonomes/i, /^Autonomie/], [/à réparer|en échec/i, /^Robots (à réparer|en échec)/], [/attendent/i, /^Réparés/],
-  [/Pass actifs/i, /^Clients/], [/minutes GitHub/i, /^Minutes GitHub/], [/abonnements par mois/i, /^Dépenses et abonnements/], [/ajoutés aujourd/i, /^Sites/], [/clients et abonnés/i, /^Clients/]];
+// 10/12/2026 (Ahmed : « certains boutons ne fonctionnent pas ») : TOUTE case du haut mène à sa partie (avant : « n'ajoutent plus rien »,
+// visites, Bing, sauvegardes ne faisaient rien) ; « Sites » exact (avant : /^Sites/ menait à « Sites qui grandissent »).
+// Test qui bloque : test_boutons.mjs (outil commun « outils visibilite/cliquer_tout.mjs »).
+const CASES = [[/n'ajoutent plus rien/i, /Sites qui (n'ajoutent plus rien|grandissent)/], [/sites en ligne/i, /^Sites$/], [/Google/i, /^Classement Google/], [/autonomes/i, /^Autonomie/],
+  [/à réparer|en échec/i, /^Robots (à réparer|en échec)/], [/attendent/i, /^Réparés/],
+  [/Pass actifs/i, /^Clients/], [/minutes GitHub/i, /^Minutes GitHub/], [/abonnements par mois/i, /^Dépenses et abonnements/], [/ajoutés aujourd/i, /^Sites$/], [/clients et abonnés/i, /^Clients/],
+  [/pages vues/i, /^Visites des 7/], [/Bing/i, /^Bing/], [/sauvegardes Cloudflare/i, /^Sauvegardes/]];
 function brancherCases() {
   document.querySelectorAll(".chiffres .carte").forEach(c => {
     if (c.dataset.branche) return;

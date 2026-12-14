@@ -283,16 +283,24 @@ function sectionDepenses(D) {
 }
 // 08/12/2026 (Ahmed : « 430 visites, c'est peut-être un robot ») : visites des 7 jours, robots probables à part (règle § 45 point 5)
 /*VENTES-DEBUT*/// VENTES (14/12/2026, oui d'Ahmed) : où les visiteurs abandonnent entre le clic vers l'achat et le paiement (30 derniers jours).
+// § 87 (14/12/2026) : clics vers du GRATUIT à part, « J'ai payé » touché, Pass ouverts 24 h, Pass ouverts (payés) ; envois Formspree du mois (limite 50).
+function ligneFormspree(F) {
+  if (!F || F.envois == null) return "";
+  const c = F.envois >= F.limite ? "#C62828" : F.envois >= F.alerte ? "#E07B00" : "";
+  return `<p class="formspree-mois" style="margin:6px 0 8px${c ? ";color:" + c + ";font-weight:800" : ""}">Envois Formspree ce mois : <b>${nf(F.envois)} / ${nf(F.limite)}</b>${F.envois >= F.limite ? " — limite atteinte : les formulaires sont refusés" : F.envois >= F.alerte ? " — bientôt la limite" : ""}</p>`;
+}
 function sectionVentes(V) {
   if (!V || !V.total) return "";
-  const T = V.total, nom = s => esc(String(s).replace(/-tunisie|-tunis/, ""));
-  const etapes = [["Clics vers l'achat", T.clics], ["Formulaires commencés", T.formulaires], ["Demandes envoyées", T.envois], ["Commandes enregistrées", V.commandes_total], ["Pass payés", V.payes]];
+  const T = V.total, nom = s => esc(String(s).replace(/-tunisie|-tunis/, "")), z = v => v || 0;
+  const etapes = [["Clics vers un Pass", T.clics], ["Formulaires commencés", T.formulaires], ["Demandes envoyées", T.envois], ["« J'ai payé » touchés", T.jai_paye], ["Commandes enregistrées", V.commandes_total], ["Pass payés", V.payes]].filter(e => e[1] != null);   // étape pas encore mesurée : sautée
   let perte = null;
   for (let i = 1; i < etapes.length; i++) if (etapes[i - 1][1] > 0 && etapes[i][1] === 0) { perte = `entre « ${etapes[i - 1][0]} » et « ${etapes[i][0]} »`; break; }
-  return `<h2>Ventes des ${V.jours} derniers jours</h2><div class="sous" style="margin:-4px 0 8px">Du ${dateFr(V.debut)} à aujourd'hui. Clics, formulaires et demandes : GoatCounter (nos contrôles ne comptent pas) ; commandes et Pass payés : carnets privés des Pass.${perte ? ` <b class="moins">Les visiteurs s'arrêtent ${perte}.</b>` : ""}</div>
-  <details class="carte" style="padding:12px 14px"><summary>${etapes.map(e => `<b>${nf(e[1])}</b> ${e[0].toLowerCase()}`).join(" → ")}${T.bloques ? ` · ${nf(T.bloques)} gratuit épuisé` : ""}</summary>
-  <div class="boite" style="margin-top:8px"><table class="cartes"><thead><tr><th>Site</th><th class="n">Clics vers l'achat</th><th class="n">Formulaires commencés</th><th class="n">Demandes envoyées</th><th class="n">Gratuit épuisé</th></tr></thead><tbody>${
-    V.sites.map(x => `<tr><td>${nom(x.site)}</td><td data-l="Clics vers l'achat" class="n"><span>${nf(x.clics)}</span></td><td data-l="Formulaires commencés" class="n"><span>${nf(x.formulaires)}</span></td><td data-l="Demandes envoyées" class="n"><span>${nf(x.envois)}</span></td><td data-l="Gratuit épuisé" class="n"><span>${nf(x.bloques)}</span></td></tr>`).join("") || `<tr><td colspan="5">Aucun clic vers l'achat.</td></tr>`}</tbody></table></div>
+  const cols = [["Clics vers un Pass", "clics"], ["Clics vers du gratuit", "gratuits"], ["Formulaires commencés", "formulaires"], ["Demandes envoyées", "envois"], ["« J'ai payé »", "jai_paye"], ["Ouverts 24 h", "provisoires"], ["Pass ouverts", "ouverts"], ["Gratuit épuisé", "bloques"]];
+  return `<h2>Ventes des ${V.jours} derniers jours</h2><div class="sous" style="margin:-4px 0 8px">Du ${dateFr(V.debut)} à aujourd'hui. Clics, formulaires, demandes, « J'ai payé » et Pass ouverts : GoatCounter (nos contrôles ne comptent pas) ; commandes et Pass payés : carnets privés des Pass. Les clics vers du gratuit (estimation, fiche) sont comptés à part.${perte ? ` <b class="moins">Les visiteurs s'arrêtent ${perte}.</b>` : ""}</div>
+  ${ligneFormspree(V.formspree)}
+  <details class="carte" style="padding:12px 14px"><summary>${etapes.map(e => `<b>${nf(e[1])}</b> ${e[0].toLowerCase()}`).join(" → ")}${T.gratuits ? ` · ${nf(T.gratuits)} clics vers du gratuit` : ""}${T.bloques ? ` · ${nf(T.bloques)} gratuit épuisé` : ""}</summary>
+  <div class="boite" style="margin-top:8px"><table class="cartes"><thead><tr><th>Site</th>${cols.map(c => `<th class="n">${esc(c[0])}</th>`).join("")}</tr></thead><tbody>${
+    V.sites.map(x => `<tr><td>${nom(x.site)}</td>${cols.map(c => `<td data-l="${esc(c[0])}" class="n"><span>${nf(z(x[c[1]]))}</span></td>`).join("")}</tr>`).join("") || `<tr><td colspan="${cols.length + 1}">Aucun clic vers l'achat.</td></tr>`}</tbody></table></div>
   ${V.commandes.length ? `<p style="margin:10px 0 4px"><b>Commandes</b></p><ul style="margin:0;padding-left:20px">${V.commandes.map(c => `<li>${esc(c.site)} : ${nf(c.commandes)} commande(s), ${nf(c.payes)} payée(s)</li>`).join("")}</ul>` : `<p class="sous" style="margin:10px 0 0">Aucune commande enregistrée sur la période.</p>`}
   </details>`;
 }

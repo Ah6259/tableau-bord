@@ -18,6 +18,8 @@ h1{font-size:22px;margin:4px 0 2px}h2{font-size:17px;margin:28px 0 10px}
 #entree{max-width:360px;margin:12vh auto;padding:24px}
 #entree input[type=password]{width:100%;font-size:18px;padding:10px 12px;border:1px solid var(--ligne);border-radius:8px;background:var(--fond);color:var(--texte);margin:12px 0 8px}
 button{font:inherit;padding:9px 16px;border-radius:8px;border:0;background:var(--bleu);color:#fff;cursor:pointer}
+a.bouton{display:inline-block;min-height:44px;box-sizing:border-box;padding:11px 16px;border-radius:8px;background:var(--bleu);color:#fff;text-decoration:none;font-weight:600}
+@media (prefers-color-scheme:dark){a.bouton{color:#0f141b}}
 button.sec{background:transparent;color:var(--doux);border:1px solid var(--ligne);padding:6px 12px;font-size:13px}
 #msg{color:var(--rouge);min-height:20px;font-size:14px}
 .chiffres{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
@@ -169,7 +171,7 @@ function afficher(d) {
     ${d.minutes ? `<div class="carte"><b class="${d.minutes.fin_prevue ? "moins" : "plus"}">${nf(d.minutes.reste)}</b><span>minutes GitHub restantes sur ${nf(d.minutes.quota)}</span></div>` : ""}
   </div>`;
   const tableRobots = (liste, titre, sous, cls, pre) => !liste.length ? "" : `<h2>${titre}</h2><div class="sous" style="margin:-4px 0 8px">${sous}</div><div class="carte boite"><table class="cartes"><thead><tr><th>Site</th><th>Robot</th><th>Dépôt</th><th>Dernier passage</th></tr></thead><tbody>${
-    liste.map((r, i) => `<tr class="site" data-d="${pre}${i}"><td>${esc(r.site)}</td><td data-l="Robot"><span><span class="p ${cls}">${esc(r.nom)} ▸</span></span></td><td data-l="Dépôt"><span>${esc(r.depot)}</span></td><td data-l="Dernier passage"><span>${dateFr(r.date)}</span></td></tr>
+    liste.map((r, i) => `<tr class="site" data-d="${pre}${i}"><td>${esc(r.site)}</td><td data-l="Robot"><span><span class="p ${cls}">${esc(r.nom)} ▸</span>${r.description ? `<div class="sous">${esc(r.description)}</div>` : ""}</span></td><td data-l="Dépôt"><span>${esc(r.depot)}</span></td><td data-l="Dernier passage"><span>${dateFr(r.date)}</span></td></tr>
       <tr class="det" id="${pre}${i}" hidden><td colspan="4">${r.reparation ? `<p><b>Réparation envoyée</b> le ${esc(r.reparation.date)} (${esc(r.reparation.depot)}) : ${esc(r.reparation.message)}</p>` : ""}${cause(r)}</td></tr>`).join("")}</tbody></table></div>`;
 
   h += sectionCroissance(d.croissance);
@@ -260,8 +262,24 @@ function sectionMinutes(m) {
   </div>
   <h3>Robots qui consomment le plus ce mois-ci</h3>
   <div class="carte boite"><table class="cartes"><thead><tr><th>Robot</th><th>Dépôt</th><th class="n">Minutes</th><th class="n">Passages</th><th class="n">Lancés à la main</th></tr></thead><tbody>${
-    m.robots.map(r => `<tr><td>${esc(r.robot)}</td><td data-l="Dépôt"><span>${esc(r.depot)}</span></td><td data-l="Minutes" class="n"><span>${nf(r.minutes)}</span></td><td data-l="Passages" class="n"><span>${nf(r.passages)}</span></td><td data-l="À la main" class="n"><span>${r.a_la_main ? nf(r.a_la_main) : "—"}</span></td></tr>`).join("")}</tbody></table></div>`;
+    m.robots.map(r => `<tr><td>${esc(r.robot)}</td><td data-l="Dépôt"><span>${esc(r.depot)}</span></td><td data-l="Minutes" class="n"><span>${nf(r.minutes)}</span></td><td data-l="Passages" class="n"><span>${nf(r.passages)}</span></td><td data-l="À la main" class="n"><span>${r.a_la_main ? nf(r.a_la_main) : "—"}</span></td></tr>`).join("")}</tbody></table></div>` + sectionChoixRobots(m.choix);
 }
+/*CHOIX-DEBUT*/
+// MIN.PRIORITES (15/12/2026, « oui fais les trois » d'Ahmed) : sous la barre des minutes, bouton vers le formulaire « choisir-robots »
+// (cases à cocher dans GitHub) + liste des robots PRIVÉS par priorité, avec leur description (priorites.json), leur coût du mois et leur état.
+function sectionChoixRobots(c) {
+  if (!c || !(c.robots || []).length) return "";
+  const ETATS = { "actif": ["ok", "actif"], "pause-auto": ["at", "en pause automatique"], "pause-choix": ["in", "en pause (ton choix)"],
+    "arrete": ["in", "arrêté (autre raison)"], "inconnu": ["in", "état inconnu"] };
+  const ligne = r => { const [cls, txt] = ETATS[r.etat] || ETATS.inconnu;
+    return `<tr><td data-l="Priorité" class="n"><span>${r.essentiel ? "essentiel" : nf(r.priorite)}</span></td><td><b>${esc(r.robot)}</b><div class="sous">${esc(r.description)}</div></td><td data-l="Dépôt"><span>${esc(r.depot)}</span></td><td data-l="Minutes du mois" class="n"><span>${nf(r.minutes)}</span></td><td data-l="État"><span><span class="p ${cls}">${txt}${r.jusqu_au ? ` jusqu'au ${dateFr(r.jusqu_au)}` : ""}</span></span></td></tr>`; };
+  const pauses = c.robots.filter(r => r.etat === "pause-auto" || r.etat === "pause-choix").length;
+  return `<h3>Choisir les robots pour finir le mois</h3>
+  <div class="carte" style="padding:12px 14px;margin-bottom:8px"><a class="bouton" href="${esc(c.lien)}" target="_blank" rel="noopener">Choisir les robots pour finir le mois ↗</a>
+  <p class="sous" style="margin:8px 0 0">Dans GitHub : « Run workflow », puis décocher les robots à mettre en pause jusqu'au ${dateFr(c.remise_a_zero)} (cocher = le garder). Les robots « essentiel » (Pass, alertes des abonnés, tableau de bord, robots en panne) ne s'arrêtent jamais. Si le mois devient trop serré, les robots de plus faible priorité sont mis en pause tout seuls ; tout repart le ${dateFr(c.remise_a_zero)}. ${pauses ? `<b>${pauses} robot(s) en pause en ce moment.</b>` : "Aucun robot en pause en ce moment."}</p></div>
+  <div class="carte boite"><table class="cartes"><thead><tr><th class="n">Priorité</th><th>Robot</th><th>Dépôt</th><th class="n">Minutes du mois</th><th>État</th></tr></thead><tbody>${c.robots.map(ligne).join("")}</tbody></table></div>`;
+}
+/*CHOIX-FIN*/
 // 16/11/2026 (Ahmed : « ajoute ce que j'ai dépensé et la liste des abonnements que je paye ») : lu dans tableau de bord/depenses.json
 // (privé, modifiable sur github.com). Jamais de conversion de devise : un total par devise ; un montant inconnu est « à confirmer ».
 function montant(v, dv) { return v == null ? "à confirmer" : `${Number(v).toLocaleString("fr-FR", {maximumFractionDigits: 2})} ${dv === "USD" ? "$" : dv === "EUR" ? "€" : esc(dv || "DT")}`; }

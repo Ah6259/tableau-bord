@@ -402,6 +402,26 @@ function sectionReseaux(R) {
 // un cercle économique, sinon trouver des solutions ; on pourra y ajouter des solutions au fur et à mesure ») : lu dans tableau de bord/cercle.json
 const VERDICTS = {depart: ["in", "point de départ"], progresse: ["ok", "ça progresse"], stagne: ["at", "ça stagne"], recule: ["ko", "ça recule"]};
 const STATUTS = {a_decider: ["in", "à décider"], a_faire: ["at", "à faire"], en_cours: ["at", "en cours"], fait: ["ok", "fait"], abandonne: ["in", "abandonné"]};
+/*LIENS-DEBUT*/
+// CE.LIENS (16/12/2026, Ahmed : « oui construis le robot liens entre sites ») : relevé du dimanche (robot liens-sites) : liens entre nos
+// sites, liens cassés, clics qui marchent, 5 meilleures idées ; rouge si le relevé a plus de 8 jours.
+const NOMS_SITES = {portail: "Portail", immobilier: "Immobilier", monagent: "Mon agent", eau: "Prix des Eaux", hygiene: "Hygiène & Maison", concours: "Concours",
+  ao: "Appels d'offres", conf: "Conférences", tendances: "Tendances", pros: "Pros", autoecoles: "Auto-écoles", avocats: "Avocats", comptables: "Comptables",
+  mariage: "Mariage", entreprises: "Entreprises", docs: "Documents", route: "Code de la route", outils: "Outils", voiture: "Auto Moto", visa: "Visa",
+  comptes: "Mes comptes", mosquees: "Mosquées", pointseau: "Points d'eau", message: "The Message", "?": "départ inconnu"};
+function sectionLiens(L) {
+  if (!L) return "";
+  const n = x => NOMS_SITES[x] || esc(x || "?"), c = L.chiffres || {};
+  const clics = L.clics_lus ? `<b>${c.clics7 ?? "—"}</b> clic(s) entre sites en 7 jours, <b>${c.clics30 ?? "—"}</b> en 30 jours` : `clics non lus (${esc(L.raison_clics || "?")})`;
+  const top = (L.top_clics || []).filter(p => p.j30 > 0);
+  return `<div class="carte" style="padding:12px 14px;margin-bottom:8px${L.en_retard || (c.casses || 0) > 0 ? ";border-color:var(--rouge)" : ""}">
+    <p style="margin:0 0 4px"><b>Liens entre nos sites</b> <span class="sous">relevé du ${dateFr(L.jour)} (chaque dimanche)</span>${L.en_retard ? ` <span class="p ko">en retard${L.age_jours != null ? " (" + L.age_jours + " jours)" : ""}</span>` : ""}</p>
+    <p style="margin:0 0 4px"><b>${nf(c.liens)}</b> liens vers un autre de nos sites (${nf(c.paires)} paires, ${nf(c.sites_lus)}/${nf(c.sites)} sites lus) · <b${(c.casses || 0) > 0 ? ' style="color:var(--rouge)"' : ""}>${nf(c.casses)}</b> lien(s) cassé(s) ou dans la mauvaise langue · ${clics}</p>
+    ${top.length ? `<p style="margin:0 0 4px">Ce qui marche (30 j) : ${top.map(p => `${n(p.de)} → ${n(p.vers)} <b>${p.j30}</b>`).join(" · ")}</p>` : ""}
+    ${(L.idees || []).length ? `<p style="margin:6px 0 2px"><b>5 meilleures idées</b> <span class="sous">(visites de la page × pertinence ; répondez « fais N° » ou « non N° »)</span></p><ol style="margin:0 0 4px;padding-inline-start:20px">${L.idees.map(i => `<li><b>${esc(i.n)}</b> — ${esc(i.titre)} <span class="sous">(utilité ${nf(i.utilite)})</span></li>`).join("")}</ol>` : `<p class="sous" style="margin:0 0 4px">Aucune idée ouverte.</p>`}
+    <p style="margin:0"><a href="${esc(L.lien)}" target="_blank" rel="noopener">Toutes les idées, les liens cassés et la carte des liens ↗</a> <span class="sous">· ${nf(L.idees_faites)} idée(s) faite(s), ${nf(L.idees_refusees)} refusée(s)</span></p></div>`;
+}
+/*LIENS-FIN*/
 function sectionCercle(C) {
   if (!C) return "";
   const b = C.bilans[0], val = v => v == null ? "pas encore mesuré" : nf(v);
@@ -413,6 +433,7 @@ function sectionCercle(C) {
   if (H) h += `<div class="carte" style="padding:12px 14px;margin-bottom:8px${H.en_retard ? ";border-color:var(--rouge)" : ""}"><p style="margin:0 0 4px"><b>Bilan de la semaine</b> ${H.dernier ? `du ${dateFr(H.dernier.date)} ${badge(VERDICTS, H.dernier.verdict)}` : `<span class="p ko">aucun encore</span>`}${H.en_retard ? ` <span class="p ko">en retard${H.age_jours != null ? " (" + H.age_jours + " jours)" : ""}</span>` : H.a_faire ? ` <span class="p at">à faire</span>` : ""}</p>
     ${H.dernier ? `<p style="margin:0 0 4px">${esc(H.dernier.resume || "")}</p>${H.dernier.lien ? `<p style="margin:0 0 4px"><a href="${esc(H.dernier.lien)}" target="_blank" rel="noopener">Lire le bilan complet ↗</a></p>` : ""}` : ""}
     <p class="sous" style="margin:0">Prochain bilan de la semaine : <b>${dateFr(H.prochain)}</b> (lundi). Répondez « fais N » / « non N » aux solutions du bilan.</p></div>`;
+  h += sectionLiens(C.liens);
   if (b) h += `<div class="carte" style="padding:12px 14px"><p><b>Bilan du ${dateFr(b.date)}${b.titre ? " — " + esc(b.titre) : ""}</b> ${badge(VERDICTS, b.verdict)}</p><p>${esc(b.resume || "")}</p>
     <ul>${C.mesures.map(m => `<li>${esc(m.nom)} : <b>${val((b.mesures || {})[m.cle])}</b>${ev(m.cle)}</li>`).join("")}</ul>
     ${b.detail ? `<p class="sous">${esc(b.detail)}</p>` : ""}</div>`;

@@ -649,7 +649,7 @@ function sectionActivation(A) {
       <li style="margin:4px 0">Bouton vert <b>Run workflow</b>, attendre la coche verte ✅, ouvrir le passage, toucher « Ouvrir WhatsApp avec ce message » et l'envoyer.</li>
     </ol>
     ${s.ensuite ? `<p style="margin:6px 0">${esc(s.ensuite)}</p>` : ""}
-    ${s.autres && s.autres.length ? `<p class="sous" style="margin:4px 0">Autres gestes : ${s.autres.map(esc).join(" · ")}</p>` : ""}</details>`; }).join("");
+    ${s.autres && s.autres.length ? `<b>Autres gestes (plus rares)</b><ul style="margin:4px 0 0 16px;padding:0">${s.autres.map(a => `<li style="margin:4px 0">${esc(a)}</li>`).join("")}</ul>` : ""}</details>`; }).join("");
   if (A.sans_pass) h += `<p class="sous" style="margin:8px 0 0">${esc(A.sans_pass)}</p>`;
   return h;
 }

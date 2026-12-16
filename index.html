@@ -234,6 +234,7 @@ function afficher(d) {
     T.taches.map(t => `<tr><td>${esc(t.n)}</td><td data-l="Partie"><span>${esc(t.partie)}</span></td><td data-l="Quoi"><span>${esc(t.quoi)}</span></td><td data-l="Qui"><span>${esc(t.qui || "—")}</span></td></tr>`).join("")}</tbody></table></div></details>`;
 
   h += sectionActivation(d.activation);
+  SITES_PASS = d.sites_pass || [];
   h += sectionClients(d.personnes);
 
   h += sectionCercle(d.cercle);
@@ -654,6 +655,7 @@ function sectionActivation(A) {
   return h;
 }
 /*CLIENTS-DEBUT*/
+var SITES_PASS = [];   // 16/12/2026 : les sites qui vendent un Pass (données), montrés même sans client
 // Clients et abonnés (Ahmed, 09/12/2026) : (1) la case du haut et la partie affichent LES MÊMES nombres (avant : « 1 » = Pass payés en cours
 // des compteurs des robots, « 9 » = toutes les lignes, alertes gratuites comprises) ; (2) une ligne repliable par catégorie (actifs / expirés) ;
 // (3) Pass expirés repliés, avec « contacté le … » et la prochaine relance (PASS.EXPIRES, pass_expires.py) ; (4) filtre Tous / Payés / Non payés.
@@ -689,12 +691,13 @@ function ligneExpire(p) {
 }
 function corpsClients(personnes, filtre) {
   const c = comptesClients(personnes, filtre);
-  if (!c.total) return `<div class="carte vide" style="padding:12px 14px">Personne pour l'instant${filtre === "tous" ? "" : " (" + NOMS_FILTRES[filtre].toLowerCase() + ")"}.</div>`;
-  const cats = [...new Set(c.liste.map(p => p.site))];
+  if (!c.total && !(typeof SITES_PASS !== "undefined" && SITES_PASS.length)) return `<div class="carte vide" style="padding:12px 14px">Personne pour l'instant${filtre === "tous" ? "" : " (" + NOMS_FILTRES[filtre].toLowerCase() + ")"}.</div>`;
+  const cats = [...new Set([...(typeof SITES_PASS !== "undefined" ? SITES_PASS : []), ...c.liste.map(p => p.site)])];   // 16/12/2026 : les 9 sites à Pass, même sans client
   return `<div class="sous" data-total="${c.total}">${NOMS_FILTRES[filtre]} : ${pl(c.actifs, "actif")} · ${pl(c.expires, "expiré")} · ${nf(c.sans)} sans Pass · ${nf(c.total)} en tout</div>` + cats.map(site => {
     const l = c.liste.filter(p => p.site === site), exp = l.filter(p => etatClient(p) === "expiré"), autres = l.filter(p => etatClient(p) !== "expiré");
-    const nA = l.filter(p => etatClient(p) === "actif").length, nS = l.length - nA - exp.length;
-    return `<details class="carte cat" data-site="${esc(site)}" data-total="${l.length}"><summary><b>${esc(site)}</b><span class="nb">${pl(nA, "actif")} · ${pl(exp.length, "expiré")}${nS ? ` · ${nf(nS)} sans Pass` : ""}</span></summary>` +
+    const nA = l.filter(p => etatClient(p) === "actif").length, nS = l.length - nA - exp.length, nC = l.filter(p => p.commande).length;
+    if (!l.length) return `<div class="carte cat vide-cat" data-site="${esc(site)}" data-total="0" style="padding:10px 14px"><b>${esc(site)}</b> <span class="nb sous">0 client${filtre === "tous" ? "" : " (" + NOMS_FILTRES[filtre].toLowerCase() + ")"}</span></div>`;
+    return `<details class="carte cat" data-site="${esc(site)}" data-total="${l.length}"><summary><b>${esc(site)}</b><span class="nb">${pl(nA, "actif")} · ${pl(exp.length, "expiré")}${nS - nC ? ` · ${nf(nS - nC)} sans Pass` : ""}${nC ? ` · <b class="moins">${pl(nC, "commande")} non payée${nC > 1 ? "s" : ""}</b>` : ""}</span></summary>` +
       (autres.length ? `<div class="boite"><table class="cartes"><thead><tr><th>Nom</th><th>Contact</th><th>Type</th><th>Code</th><th>Début</th><th>Fin</th><th>Paiement</th><th>Statut</th></tr></thead><tbody>${autres.map(ligneClient).join("")}</tbody></table></div>` : "") +
       (exp.length ? `<details class="exp"><summary>Pass expirés (${exp.length})</summary><div class="boite"><table class="cartes"><thead><tr><th>Nom</th><th>Contact</th><th>Type</th><th>Code</th><th>Expiré le</th><th>Paiement</th><th>Contacté</th><th>Prochaine relance</th></tr></thead><tbody>${exp.map(ligneExpire).join("")}</tbody></table></div></details>` : "") +
       `</details>`;
@@ -702,7 +705,7 @@ function corpsClients(personnes, filtre) {
 }
 function sectionClients(personnes) {
   const c = comptesClients(personnes);
-  return `<h2>Clients et abonnés (${c.total})</h2><div class="sous" style="margin:-4px 0 8px">Personnes enregistrées dans les dépôts privés, par catégorie. Pass expiré : e-mail le jour de la fin puis 3 relances tous les 14 jours (contact noté par le robot). Les demandes de Pass pas encore enregistrées arrivent par e-mail : elles ne sont pas ici.</div>
+  return `<h2>Clients et abonnés (${c.total})</h2><div class="sous" style="margin:-4px 0 8px">Personnes enregistrées dans les dépôts privés, par catégorie. Pass expiré : e-mail le jour de la fin puis 3 relances tous les 14 jours (contact noté par le robot). Commande reçue mais pas encore payée : « commande non payée » (gardée 30 jours) ; dès le bouton « paye », elle passe dans « Payés ».</div>
     <div class="filtre-clients" role="group" aria-label="Filtrer les clients">${Object.entries(NOMS_FILTRES).map(([k, n]) => `<button type="button" data-filtre="${k}" aria-pressed="${k === filtreClients}">${n}</button>`).join("")}</div>
     <div id="clients-corps">${corpsClients(personnes, filtreClients)}</div>`;
 }

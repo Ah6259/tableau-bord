@@ -163,6 +163,7 @@ function afficher(d) {
     ${d.croissance ? `<div class="carte"><b class="${d.croissance.alertes.length ? "moins" : "plus"}">${d.croissance.alertes.length}</b><span>site(s) qui n'ajoutent plus rien</span></div>` : ""}
     <div class="carte"><b style="color:var(--orange)">${attente.length}</b><span>réparé(s), attendent leur prochain passage</span></div>
     ${carteClients(d.personnes)}
+    ${d.activation && d.activation.sites ? `<div class="carte carte-activer"><b class="plus">Activer un Pass ›</b><span>un client a payé : les étapes par site${d.activation.sites.some(x => x.a_verifier && x.a_verifier.length) ? " (⚠ un Pass a changé)" : ""}</span></div>` : ""}
     <div class="carte"><b>${nf(ajoutes)}</b><span>éléments ajoutés aujourd'hui par les robots</span></div>
     ${d.depenses && Object.keys(d.depenses.par_mois).length ? `<div class="carte"><b>${Object.entries(d.depenses.par_mois).map(([dv, v]) => montant(v, dv)).join(" + ")}</b><span>d’abonnements par mois</span></div>` : ""}
     ${d.visites ? `<div class="carte"><b class="plus">${nf(d.visites.vraies)}</b><span>pages vues par de vraies personnes en 7 jours (+ ${nf(d.visites.robots)} de robots probables)</span></div>` : ""}
@@ -637,15 +638,17 @@ function sectionActivation(A) {
   const lien = (t, u) => `<a href="${esc(u)}" target="_blank" rel="noopener" style="display:inline-block;margin:4px 6px 4px 0;padding:8px 12px;border-radius:8px;background:#1f883d;color:#fff;font-weight:700;text-decoration:none">${esc(t)}</a>`;
   let h = `<h2>Activer un Pass ou un abonnement (${A.sites.length} sites)</h2><div class="sous" style="margin:-4px 0 8px">Un client a payé : ouvrez son site ci-dessous et suivez les étapes. Le bouton active SEULEMENT le client écrit dans les cases.</div>
   <div class="carte" style="padding:12px 14px"><b>Avant, pour tous les sites</b><ol style="margin:6px 0 0 18px;padding:0">${A.avant.map(e => `<li style="margin:3px 0">${esc(e)}</li>`).join("")}</ol></div>`;
-  h += A.sites.map(s => `<details class="carte activation" style="margin-top:8px;padding:10px 14px"><summary><b>${esc(s.site)}</b> <span class="sous">— ${esc(s.quoi)}</span></summary>
-    <ol style="margin:8px 0 0 18px;padding:0">
+  h += A.sites.map(s => { const c = /^#[0-9A-Fa-f]{6}$/.test(s.couleur || "") ? s.couleur : "#888888"; return `<details class="carte activation" style="margin-top:8px;padding:10px 14px;border-left:8px solid ${c}"><summary><span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${c};vertical-align:-2px;margin-right:6px"></span><b>${esc(s.site)}</b> <span class="sous">— ${esc(s.quoi)}</span>${s.a_verifier && s.a_verifier.length ? ` <span class="p ko">Pass changé : avantages à revoir</span>` : ""}</summary>
+    ${s.avantages && s.avantages.length ? `<div style="margin:8px 0;padding:8px 10px;border-radius:8px;background:color-mix(in srgb, ${c} 12%, transparent)"><b>Ce que le client reçoit</b> <span class="sous">(pour lui répondre)</span><ul style="margin:4px 0 0 16px;padding:0">${s.avantages.map(a => `<li style="margin:2px 0">${esc(a)}</li>`).join("")}</ul>${s.page ? `<div class="sous" style="margin-top:4px">Page du Pass : <a href="${esc(s.page)}" target="_blank" rel="noopener">${esc(s.page.replace(/^https:\/\//, ""))}</a></div>` : ""}${s.a_verifier && s.a_verifier.length ? `<p class="moins" style="margin:6px 0 0"><b>Le prix « ${s.a_verifier.map(esc).join(", ")} » n'est plus sur la page : le Pass a changé, Claude met cette fiche à jour.</b></p>` : ""}</div>` : ""}
+    <b>Activer</b>
+    <ol style="margin:6px 0 0 18px;padding:0">
       <li style="margin:4px 0">Ouvrir le bouton : ${(s.liens && s.liens.length ? s.liens : [["Ouvrir le bouton", s.lien]]).map(l => lien(l[0], l[1])).join("")}</li>
       <li style="margin:4px 0">Toucher <b>Run workflow</b> (laisser « main »), puis remplir :
         <ul style="margin:6px 0 6px 16px;padding:0">${s.cases.map(c => `<li style="margin:3px 0"><code style="font-weight:800">${esc(c[0])}</code> : ${esc(c[1])}</li>`).join("")}</ul></li>
       <li style="margin:4px 0">Bouton vert <b>Run workflow</b>, attendre la coche verte ✅, ouvrir le passage, toucher « Ouvrir WhatsApp avec ce message » et l'envoyer.</li>
     </ol>
     ${s.ensuite ? `<p style="margin:6px 0">${esc(s.ensuite)}</p>` : ""}
-    ${s.autres && s.autres.length ? `<p class="sous" style="margin:4px 0">Autres gestes : ${s.autres.map(esc).join(" · ")}</p>` : ""}</details>`).join("");
+    ${s.autres && s.autres.length ? `<p class="sous" style="margin:4px 0">Autres gestes : ${s.autres.map(esc).join(" · ")}</p>` : ""}</details>`; }).join("");
   if (A.sans_pass) h += `<p class="sous" style="margin:8px 0 0">${esc(A.sans_pass)}</p>`;
   return h;
 }
@@ -734,7 +737,7 @@ window.addEventListener("afterprint", () => document.querySelectorAll("details.s
 // Test qui bloque : test_boutons.mjs (outil commun « outils visibilite/cliquer_tout.mjs »).
 const CASES = [[/n'ajoutent plus rien/i, /Sites qui (n'ajoutent plus rien|grandissent)/], [/sites en ligne/i, /^Sites$/], [/Google/i, /^Classement Google/], [/autonomes/i, /^Autonomie/],
   [/à réparer|en échec/i, /^Robots (à réparer|en échec)/], [/attendent/i, /^Réparés/],
-  [/Pass actifs/i, /^Clients/], [/minutes GitHub/i, /^Minutes GitHub/], [/abonnements par mois/i, /^Dépenses et abonnements/], [/ajoutés aujourd/i, /^Sites$/], [/clients et abonnés/i, /^Clients/],
+  [/Pass actifs/i, /^Clients/], [/un client a payé/i, /^Activer un Pass/], [/minutes GitHub/i, /^Minutes GitHub/], [/abonnements par mois/i, /^Dépenses et abonnements/], [/ajoutés aujourd/i, /^Sites$/], [/clients et abonnés/i, /^Clients/],
   [/pages vues/i, /^Visites des 7/], [/Bing/i, /^Bing/], [/sauvegardes Cloudflare/i, /^Sauvegardes/]];
 function brancherCases() {
   document.querySelectorAll(".chiffres .carte").forEach(c => {

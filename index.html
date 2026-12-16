@@ -231,6 +231,7 @@ function afficher(d) {
     <div class="boite"><table class="cartes"><thead><tr><th>N°</th><th>Partie</th><th>Quoi</th><th>Qui</th></tr></thead><tbody>${
     T.taches.map(t => `<tr><td>${esc(t.n)}</td><td data-l="Partie"><span>${esc(t.partie)}</span></td><td data-l="Quoi"><span>${esc(t.quoi)}</span></td><td data-l="Qui"><span>${esc(t.qui || "—")}</span></td></tr>`).join("")}</tbody></table></div></details>`;
 
+  h += sectionActivation(d.activation);
   h += sectionClients(d.personnes);
 
   h += sectionCercle(d.cercle);
@@ -629,6 +630,25 @@ function detail(s) {
 // premiers mots) ; branché après chaque affichage, sans toucher au code qui dessine les cases.
 // 22/11/2026 (règle générale § 66) : chaque titre <h2> devient une partie repliée (fermée au départ, titre + nombre) ;
 // ce qu'on a ouvert reste ouvert pendant la visite (OUVERTES) ; les cases du haut ouvrent la partie et y descendent.
+// ACTIVATION (16/12/2026, Ahmed : « les étapes faciles à suivre pour l'activation des Pass et abonnements pour chaque site ») :
+// un rappel « avant » puis un bloc repliable par site (bouton GitHub direct, cases à remplir, et ensuite).
+function sectionActivation(A) {
+  if (!A || !A.sites || !A.sites.length) return "";
+  const lien = (t, u) => `<a href="${esc(u)}" target="_blank" rel="noopener" style="display:inline-block;margin:4px 6px 4px 0;padding:8px 12px;border-radius:8px;background:#1f883d;color:#fff;font-weight:700;text-decoration:none">${esc(t)}</a>`;
+  let h = `<h2>Activer un Pass ou un abonnement (${A.sites.length} sites)</h2><div class="sous" style="margin:-4px 0 8px">Un client a payé : ouvrez son site ci-dessous et suivez les étapes. Le bouton active SEULEMENT le client écrit dans les cases.</div>
+  <div class="carte" style="padding:12px 14px"><b>Avant, pour tous les sites</b><ol style="margin:6px 0 0 18px;padding:0">${A.avant.map(e => `<li style="margin:3px 0">${esc(e)}</li>`).join("")}</ol></div>`;
+  h += A.sites.map(s => `<details class="carte activation" style="margin-top:8px;padding:10px 14px"><summary><b>${esc(s.site)}</b> <span class="sous">— ${esc(s.quoi)}</span></summary>
+    <ol style="margin:8px 0 0 18px;padding:0">
+      <li style="margin:4px 0">Ouvrir le bouton : ${(s.liens && s.liens.length ? s.liens : [["Ouvrir le bouton", s.lien]]).map(l => lien(l[0], l[1])).join("")}</li>
+      <li style="margin:4px 0">Toucher <b>Run workflow</b> (laisser « main »), puis remplir :
+        <ul style="margin:6px 0 6px 16px;padding:0">${s.cases.map(c => `<li style="margin:3px 0"><code style="font-weight:800">${esc(c[0])}</code> : ${esc(c[1])}</li>`).join("")}</ul></li>
+      <li style="margin:4px 0">Bouton vert <b>Run workflow</b>, attendre la coche verte ✅, ouvrir le passage, toucher « Ouvrir WhatsApp avec ce message » et l'envoyer.</li>
+    </ol>
+    ${s.ensuite ? `<p style="margin:6px 0">${esc(s.ensuite)}</p>` : ""}
+    ${s.autres && s.autres.length ? `<p class="sous" style="margin:4px 0">Autres gestes : ${s.autres.map(esc).join(" · ")}</p>` : ""}</details>`).join("");
+  if (A.sans_pass) h += `<p class="sous" style="margin:8px 0 0">${esc(A.sans_pass)}</p>`;
+  return h;
+}
 /*CLIENTS-DEBUT*/
 // Clients et abonnés (Ahmed, 09/12/2026) : (1) la case du haut et la partie affichent LES MÊMES nombres (avant : « 1 » = Pass payés en cours
 // des compteurs des robots, « 9 » = toutes les lignes, alertes gratuites comprises) ; (2) une ligne repliable par catégorie (actifs / expirés) ;

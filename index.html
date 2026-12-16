@@ -41,6 +41,7 @@ summary{cursor:pointer}
 .chiffres .carte.clic{cursor:pointer;transition:border-color .15s,transform .15s}
 .chiffres .carte.clic:hover,.chiffres .carte.clic:focus-visible{border-color:var(--bleu);outline:none;transform:translateY(-1px)}
 .chiffres .carte.clic span::after{content:" ›";color:var(--bleu)}
+.chiffres .carte.carte-activer{background:#F2B33D;border-color:#F2B33D}.chiffres .carte.carte-activer b,.chiffres .carte.carte-activer span,.chiffres .carte.carte-activer span::after{color:#1b2430}.chiffres .carte.carte-activer:hover,.chiffres .carte.carte-activer:focus-visible{border-color:#8A5D06}
 .chiffres .carte span[data-vide]::after{content:" · aucun"}
 h2{scroll-margin-top:12px}
 h2.eclair,details.section.eclair{animation:eclair 1.6s}
@@ -156,6 +157,7 @@ function afficher(d) {
     <div class="boutons-haut"><a class="sec lien-gc" target="_blank" rel="noopener noreferrer" href="https://prix-eaux-tunisie.goatcounter.com/?hl-period=day&amp;group=hour&amp;period-start=${aujTunis()}&amp;period-end=${aujTunis()}">📊 Visites du jour (GoatCounter)</a>
     <button class="sec" id="sortir">Fermer${lire("tdb-code") ? " et oublier le code" : ""}</button></div></div>
   <div class="chiffres">
+    ${d.activation && d.activation.sites ? `<div class="carte carte-activer"><b>Activer un Pass</b><span>un client a payé : les étapes par site${d.activation.sites.some(x => x.a_verifier && x.a_verifier.length) ? " (⚠ un Pass a changé)" : ""}</span></div>` : ""}
     <div class="carte"><b>${S.filter(s => s.statut === "en ligne").length}</b><span>sites en ligne</span></div>
     <div class="carte"><b class="plus">${S.filter(s => /^autonome/.test((s.autonomie || {}).niveau)).length} / ${S.length}</b><span>sites autonomes</span></div>
     ${caseGoogle(d.classement)}
@@ -163,7 +165,6 @@ function afficher(d) {
     ${d.croissance ? `<div class="carte"><b class="${d.croissance.alertes.length ? "moins" : "plus"}">${d.croissance.alertes.length}</b><span>site(s) qui n'ajoutent plus rien</span></div>` : ""}
     <div class="carte"><b style="color:var(--orange)">${attente.length}</b><span>réparé(s), attendent leur prochain passage</span></div>
     ${carteClients(d.personnes)}
-    ${d.activation && d.activation.sites ? `<div class="carte carte-activer"><b class="plus">Activer un Pass ›</b><span>un client a payé : les étapes par site${d.activation.sites.some(x => x.a_verifier && x.a_verifier.length) ? " (⚠ un Pass a changé)" : ""}</span></div>` : ""}
     <div class="carte"><b>${nf(ajoutes)}</b><span>éléments ajoutés aujourd'hui par les robots</span></div>
     ${d.depenses && Object.keys(d.depenses.par_mois).length ? `<div class="carte"><b>${Object.entries(d.depenses.par_mois).map(([dv, v]) => montant(v, dv)).join(" + ")}</b><span>d’abonnements par mois</span></div>` : ""}
     ${d.visites ? `<div class="carte"><b class="plus">${nf(d.visites.vraies)}</b><span>pages vues par de vraies personnes en 7 jours (+ ${nf(d.visites.robots)} de robots probables)</span></div>` : ""}

@@ -233,6 +233,7 @@ function afficher(d) {
     <div class="boite"><table class="cartes"><thead><tr><th>N°</th><th>Partie</th><th>Quoi</th><th>Qui</th></tr></thead><tbody>${
     T.taches.map(t => `<tr><td>${esc(t.n)}</td><td data-l="Partie"><span>${esc(t.partie)}</span></td><td data-l="Quoi"><span>${esc(t.quoi)}</span></td><td data-l="Qui"><span>${esc(t.qui || "—")}</span></td></tr>`).join("")}</tbody></table></div></details>`;
 
+  h += sectionPagesPrivees(d.pages_privees);
   h += sectionActivation(d.activation, minutesFinies(d));
   SITES_PASS = d.sites_pass || [];
   h += sectionClients(d.personnes);
@@ -640,6 +641,12 @@ function detail(s) {
 // le robot du tableau de bord est lui-même privé (il s'arrête aussi) : c'est le TÉLÉPHONE qui décide, à l'ouverture de la page.
 // Rouge si la dernière mesure laisse <= SEUIL_SECOURS minutes, ou si la page n'a pas été refaite depuis 26 h (robot arrêté).
 // Le message copié est donné à Claude, qui active avec outils communs/pass-commun/activer_sans_minutes.py (aucune minute GitHub).
+// PAGES PRIVÉES (17/12/2026, Ahmed) : un bouton par page privée d'un site (adresses dans les données chiffrées, pas dans cette page).
+function sectionPagesPrivees(P) {
+  if (!P || !P.length) return "";
+  return `<h2>Pages privées des sites (${P.length})</h2><div class="sous" style="margin:-4px 0 8px">Vos pages de travail : fournisseurs et commandes de l'eau, prix et commandes d'Hygiène &amp; Maison.</div><div class="carte" style="padding:10px 14px">${
+    P.map(p => `<p style="margin:6px 0"><a href="${esc(p.lien)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:0 8px 4px 0;padding:8px 12px;border-radius:8px;background:#1f883d;color:#fff;font-weight:700;text-decoration:none">${esc(p.titre)}</a><span class="sous"><b>${esc(p.site || "")}</b> — ${esc(p.quoi || "")}</span></p>`).join("")}</div>`;
+}
 const SEUIL_SECOURS = 40;
 function minutesFinies(d) {
   if (!d) return false;

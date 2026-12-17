@@ -41,7 +41,7 @@ summary{cursor:pointer}
 .chiffres .carte.clic{cursor:pointer;transition:border-color .15s,transform .15s}
 .chiffres .carte.clic:hover,.chiffres .carte.clic:focus-visible{border-color:var(--bleu);outline:none;transform:translateY(-1px)}
 .chiffres .carte.clic span::after{content:" ›";color:var(--bleu)}
-.chiffres .carte.carte-activer{background:#F2B33D;border-color:#F2B33D}.chiffres .carte.carte-activer b,.chiffres .carte.carte-activer span,.chiffres .carte.carte-activer span::after{color:#1b2430}.chiffres .carte.carte-activer:hover,.chiffres .carte.carte-activer:focus-visible{border-color:#8A5D06}
+.chiffres .carte.carte-activer{background:#F2B33D;border-color:#F2B33D}.chiffres .carte.carte-activer.secours{background:#C62828;border-color:#C62828}.chiffres .carte.carte-activer.secours b,.chiffres .carte.carte-activer.secours span,.chiffres .carte.carte-activer.secours span::after{color:#fff}.chiffres .carte.carte-activer b,.chiffres .carte.carte-activer span,.chiffres .carte.carte-activer span::after{color:#1b2430}.chiffres .carte.carte-activer:hover,.chiffres .carte.carte-activer:focus-visible{border-color:#8A5D06}
 .chiffres .carte span[data-vide]::after{content:" · aucun"}
 h2{scroll-margin-top:12px}
 h2.eclair,details.section.eclair{animation:eclair 1.6s}
@@ -157,7 +157,7 @@ function afficher(d) {
     <div class="boutons-haut"><a class="sec lien-gc" target="_blank" rel="noopener noreferrer" href="https://prix-eaux-tunisie.goatcounter.com/?hl-period=day&amp;group=hour&amp;period-start=${aujTunis()}&amp;period-end=${aujTunis()}">📊 Visites du jour (GoatCounter)</a>
     <button class="sec" id="sortir">Fermer${lire("tdb-code") ? " et oublier le code" : ""}</button></div></div>
   <div class="chiffres">
-    ${d.activation && d.activation.sites ? `<div class="carte carte-activer"><b>Activer un Pass</b><span>un client a payé : les étapes par site${d.activation.sites.some(x => x.a_verifier && x.a_verifier.length) ? " (⚠ un Pass a changé)" : ""}</span></div>` : ""}
+    ${d.activation && d.activation.sites ? `<div class="carte carte-activer${minutesFinies(d) ? " secours" : ""}"><b>Activer un Pass</b><span>${minutesFinies(d) ? "minutes GitHub finies : demander à Claude" : "un client a payé : les étapes par site"}${d.activation.sites.some(x => x.a_verifier && x.a_verifier.length) ? " (⚠ un Pass a changé)" : ""}</span></div>` : ""}
     <div class="carte"><b>${S.filter(s => s.statut === "en ligne").length}</b><span>sites en ligne</span></div>
     <div class="carte"><b class="plus">${S.filter(s => /^autonome/.test((s.autonomie || {}).niveau)).length} / ${S.length}</b><span>sites autonomes</span></div>
     ${caseGoogle(d.classement)}
@@ -233,7 +233,7 @@ function afficher(d) {
     <div class="boite"><table class="cartes"><thead><tr><th>N°</th><th>Partie</th><th>Quoi</th><th>Qui</th></tr></thead><tbody>${
     T.taches.map(t => `<tr><td>${esc(t.n)}</td><td data-l="Partie"><span>${esc(t.partie)}</span></td><td data-l="Quoi"><span>${esc(t.quoi)}</span></td><td data-l="Qui"><span>${esc(t.qui || "—")}</span></td></tr>`).join("")}</tbody></table></div></details>`;
 
-  h += sectionActivation(d.activation);
+  h += sectionActivation(d.activation, minutesFinies(d));
   SITES_PASS = d.sites_pass || [];
   h += sectionClients(d.personnes);
 
@@ -245,6 +245,7 @@ function afficher(d) {
   brancherFiltreClients(d.personnes);
   document.querySelectorAll("tr.site").forEach(tr => tr.addEventListener("click", () => { const x = document.getElementById(tr.dataset.d); x.hidden = !x.hidden; }));
   $("#sortir").addEventListener("click", () => { ecrire("tdb-code", null); location.reload(); });
+  document.querySelectorAll("button.copier-secours").forEach(b => b.addEventListener("click", () => { const t = b.dataset.t; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = "Copié ✓ — collez-le à Claude"; }, () => { prompt("Copiez ce message pour Claude :", t); }); }));
   { const sel = document.getElementById("tri-google"); const z = document.getElementById("sec-classement");
     if (sel && z) sel.addEventListener("change", () => { ecrire("tdb-tri-google", sel.value); z.outerHTML = `<div id="sec-classement">${sectionClassementBrute(DERNIERES)}</div>`; brancherClassement(); }); }
 }
@@ -635,15 +636,28 @@ function detail(s) {
 // ce qu'on a ouvert reste ouvert pendant la visite (OUVERTES) ; les cases du haut ouvrent la partie et y descendent.
 // ACTIVATION (16/12/2026, Ahmed : « les étapes faciles à suivre pour l'activation des Pass et abonnements pour chaque site ») :
 // un rappel « avant » puis un bloc repliable par site (bouton GitHub direct, cases à remplir, et ensuite).
-function sectionActivation(A) {
+// SECOURS (17/12/2026, Ahmed : « le même bouton doré qui devient rouge » quand les 2 000 minutes GitHub du mois sont finies) :
+// le robot du tableau de bord est lui-même privé (il s'arrête aussi) : c'est le TÉLÉPHONE qui décide, à l'ouverture de la page.
+// Rouge si la dernière mesure laisse <= SEUIL_SECOURS minutes, ou si la page n'a pas été refaite depuis 26 h (robot arrêté).
+// Le message copié est donné à Claude, qui active avec outils communs/pass-commun/activer_sans_minutes.py (aucune minute GitHub).
+const SEUIL_SECOURS = 40;
+function minutesFinies(d) {
+  if (!d) return false;
+  if (d.minutes && typeof d.minutes.reste === "number" && d.minutes.reste <= SEUIL_SECOURS) return true;
+  const g = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/.exec(d.genere || "");
+  return !!g && (Date.now() - Date.parse(`${g[1]}T${g[2]}:00+01:00`)) > 26 * 3600 * 1000;
+}
+function sectionActivation(A, finies) {
   if (!A || !A.sites || !A.sites.length) return "";
   const lien = (t, u) => `<a href="${esc(u)}" target="_blank" rel="noopener" style="display:inline-block;margin:4px 6px 4px 0;padding:8px 12px;border-radius:8px;background:#1f883d;color:#fff;font-weight:700;text-decoration:none">${esc(t)}</a>`;
   let h = `<h2>Activer un Pass ou un abonnement (${A.sites.length} sites)</h2><div class="sous" style="margin:-4px 0 8px">Un client a payé : ouvrez son site ci-dessous et suivez les étapes. Le bouton active SEULEMENT le client écrit dans les cases.</div>
   <div class="carte" style="padding:12px 14px"><b>Avant, pour tous les sites</b><ol style="margin:6px 0 0 18px;padding:0">${A.avant.map(e => `<li style="margin:3px 0">${esc(e)}</li>`).join("")}</ol></div>`;
+  if (finies) h += `<div class="carte" style="margin-top:8px;padding:12px 14px;background:#C62828;color:#fff;border-color:#C62828"><b>Minutes GitHub finies : les boutons GitHub ne marchent plus jusqu'au 1er du mois.</b><div style="margin-top:4px">Ouvrez le site du client ci-dessous, touchez le bouton rouge « Copier le message pour Claude », remplacez les … par les informations du client, puis collez le message à Claude (PC ou téléphone) : il active le Pass sans minutes GitHub. Le client garde son Pass ouvert 24 h en attendant.</div></div>`;
   h += A.sites.map(s => { const c = /^#[0-9A-Fa-f]{6}$/.test(s.couleur || "") ? s.couleur : "#888888"; return `<details class="carte activation" style="margin-top:8px;padding:10px 14px;border-left:8px solid ${c}"><summary><span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:${c};vertical-align:-2px;margin-right:6px"></span><b>${esc(s.site)}</b> <span class="sous">— ${esc(s.quoi)}</span>${s.a_verifier && s.a_verifier.length ? ` <span class="p ko">Pass changé : avantages à revoir</span>` : ""}</summary>
     ${s.avantages && s.avantages.length ? `<div style="margin:8px 0;padding:8px 10px;border-radius:8px;background:color-mix(in srgb, ${c} 12%, transparent)"><b>Ce que le client reçoit</b> <span class="sous">(pour lui répondre)</span><ul style="margin:4px 0 0 16px;padding:0">${s.avantages.map(a => `<li style="margin:2px 0">${esc(a)}</li>`).join("")}</ul>${s.page ? `<div class="sous" style="margin-top:4px">Page du Pass : <a href="${esc(s.page)}" target="_blank" rel="noopener">${esc(s.page.replace(/^https:\/\//, ""))}</a></div>` : ""}${s.a_verifier && s.a_verifier.length ? `<p class="moins" style="margin:6px 0 0"><b>Le prix « ${s.a_verifier.map(esc).join(", ")} » n'est plus sur la page : le Pass a changé, Claude met cette fiche à jour.</b></p>` : ""}</div>` : ""}
     <b>Activer</b>
     <ol style="margin:6px 0 0 18px;padding:0">
+      ${finies && s.secours ? `<li style="margin:4px 0"><button type="button" class="copier-secours" data-t="${esc(`Active sans minutes GitHub le Pass ${s.site} (secours ${s.secours}) : ` + s.cases.filter(x => /^[a-z_]+$/.test(x[0])).map(x => `${x[0]} = …`).join(" ; "))}" style="margin:4px 0;padding:8px 12px;border-radius:8px;border:0;background:#C62828;color:#fff;font-weight:700;cursor:pointer">Copier le message pour Claude</button> <span class="sous">(minutes GitHub finies : le bouton GitHub ci-dessous ne marche plus)</span></li>` : ""}
       <li style="margin:4px 0">Ouvrir le bouton : ${(s.liens && s.liens.length ? s.liens : [["Ouvrir le bouton", s.lien]]).map(l => lien(l[0], l[1])).join("")}</li>
       <li style="margin:4px 0">Toucher <b>Run workflow</b> (laisser « main »), puis remplir :
         <ul style="margin:6px 0 6px 16px;padding:0">${s.cases.map(c => `<li style="margin:3px 0"><code style="font-weight:800">${esc(c[0])}</code> : ${esc(c[1])}</li>`).join("")}</ul></li>

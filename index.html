@@ -311,7 +311,7 @@ function sectionDepenses(D) {
     ${D.a_confirmer.length ? `<p class="sous">Montant à confirmer (pas compté) : ${D.a_confirmer.map(esc).join(", ")}.</p>` : ""}
     ${D.bientot.length ? `<p><b>Prochains paiements (30 jours)</b> : ${D.bientot.map(b => `${esc(b.nom)} le ${dateFr(b.date)} (${b.jours ? "dans " + b.jours + " jour" + (b.jours > 1 ? "s" : "") : "aujourd’hui"}, ${montant(b.montant, b.devise)})`).join(" ; ")}</p>` : ""}</div>
   <h3>Abonnements</h3><div class="carte boite"><table class="cartes"><thead><tr><th>Abonnement</th><th>Sert à</th><th class="n">Montant</th><th>Prochain paiement</th><th>État</th><th>Note</th></tr></thead><tbody>${
-    D.abonnements.map(a => `<tr><td>${esc(a.nom)}</td><td data-l="Sert à"><span>${esc(a.a_quoi_sert || "—")}${a.credits ? `<br><b class="credits">Crédits restants : ${esc(String(a.credits.solde))}</b> <span class="sous">(au ${dateFr(a.credits.date)})</span>` : ""}${a.quota_places ? `<br><b class="credits">Recherches Google Maps ce mois : ${esc(String(a.quota_places.utilise))} / ${esc(String(a.quota_places.plafond))}</b> <span class="sous">(au ${dateFr(a.quota_places.date)})</span>` : ""}</span></td><td data-l="Montant" class="n"><span>${montant(a.montant, a.devise)} ${a.montant != null ? freq(a.frequence) : ""}</span></td><td data-l="Prochain paiement"><span>${a.prochaine ? dateFr(a.prochaine) : "—"}</span></td><td data-l="État"><span><span class="p ${a.actif === false ? "in" : a.montant == null ? "at" : "ok"}">${a.actif === false ? "arrêté" : a.montant == null ? "à confirmer" : "actif"}</span></span></td><td data-l="Note"><span class="sous">${esc(a.note || "—")}</span></td></tr>`).join("")}</tbody></table></div>
+    D.abonnements.map(a => `<tr><td>${esc(a.nom)}</td><td data-l="Sert à"><span>${esc(a.a_quoi_sert || "—")}${a.credits ? `<br><b class="credits">Crédits restants : ${esc(String(a.credits.solde))}</b> <span class="sous">(au ${dateFr(a.credits.date)})</span>` : ""}${a.quota_places ? lignePlaces(a.quota_places) : ""}</span></td><td data-l="Montant" class="n"><span>${montant(a.montant, a.devise)} ${a.montant != null ? freq(a.frequence) : ""}</span></td><td data-l="Prochain paiement"><span>${a.prochaine ? dateFr(a.prochaine) : "—"}</span></td><td data-l="État"><span><span class="p ${a.actif === false ? "in" : a.montant == null ? "at" : "ok"}">${a.actif === false ? "arrêté" : a.montant == null ? "à confirmer" : "actif"}</span></span></td><td data-l="Note"><span class="sous">${esc(a.note || "—")}</span></td></tr>`).join("")}</tbody></table></div>
   <h3>Ce que j'ai dépensé (paiements faits)</h3>`;
   h += D.paiements.length ? `<div class="sous" style="margin:-4px 0 8px">Total depuis le début : ${tot(D.depense_total)} (${D.nb_paiements} paiement${D.nb_paiements > 1 ? "s" : ""}).</div><div class="carte boite"><table class="cartes"><thead><tr><th>Date</th><th>Pour</th><th class="n">Montant</th><th>Note</th></tr></thead><tbody>${
     D.paiements.map(p => `<tr><td>${dateFr(p.date)}</td><td data-l="Pour"><span>${esc(p.nom || "—")}</span></td><td data-l="Montant" class="n"><span>${montant(p.montant, p.devise)}</span></td><td data-l="Note"><span>${esc(p.note || "")}</span></td></tr>`).join("")}</tbody></table></div>`
@@ -713,6 +713,13 @@ function brancherTousRobots(R) {
   refaire();
 }
 // PAGES PRIVÉES (17/12/2026, Ahmed) : un bouton par page privée d'un site (adresses dans les données chiffrées, pas dans cette page).
+// 18/12/2026 (Ahmed) : Google Maps : recherches du mois (Google bloque à 30 par jour) et ce qu'elles ont rapporté.
+function lignePlaces(q) {
+  const u = typeof q.utilise === "number" ? `${nf(q.utilise)} / ${nf(q.plafond)}` : "non lu";
+  const res = [q.depots != null ? `${nf(q.depots)} dépôts d'eau trouvés (${nf(q.depots_tel)} avec téléphone)` : "",
+    q.grossistes_cherches != null ? `${nf(q.grossistes_tel)} téléphones de grossistes (${nf(q.grossistes_cherches)} cherchés)` : ""].filter(Boolean).join(" ; ");
+  return `<br><b class="credits">Recherches Google Maps ce mois : ${u}</b> <span class="sous">(Google bloque à ${nf(q.par_jour || 30)} par jour${q.date ? ", au " + dateFr(q.date) : ""})</span>${res ? `<br><span class="sous">Résultat : ${res}.</span>` : ""}`;
+}
 function sectionPagesPrivees(P) {
   if (!P || !P.length) return "";
   return `<h2>Pages privées des sites (${P.length})</h2><div class="sous" style="margin:-4px 0 8px">Vos pages de travail : fournisseurs et commandes de l'eau, prix et commandes d'Hygiène &amp; Maison.</div><div class="carte" style="padding:10px 14px">${

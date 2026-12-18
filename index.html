@@ -674,9 +674,10 @@ function sectionTousRobots(R) {
     </select>
     <span id="rb-compte" class="sous"></span>
   </div>
-  <div class="carte boite" style="margin-top:8px"><table class="cartes" id="rb-table"><thead><tr><th data-tri="nom" style="cursor:pointer">Robot ↕</th><th data-tri="site" style="cursor:pointer">Site ↕</th><th>Quand</th><th data-tri="etat" style="cursor:pointer">État ↕</th><th data-tri="date" style="cursor:pointer">Dernier passage ↕</th><th class="n" data-tri="minutes" style="cursor:pointer">Minutes ↕</th></tr></thead><tbody id="rb-corps"></tbody></table></div>`;
+  <div class="carte boite" style="margin-top:8px"><table class="cartes" id="rb-table"><thead><tr><th data-tri="nom" style="cursor:pointer">Robot ↕</th><th data-tri="site" style="cursor:pointer">Site ↕</th><th>Quand</th><th data-tri="etat" style="cursor:pointer">État ↕</th><th data-tri="date" style="cursor:pointer">Dernier passage ↕</th><th class="n" data-tri="minutes" style="cursor:pointer">Minutes ↕</th></tr></thead><tbody id="rb-corps"></tbody></table></div>
+  <button type="button" id="rb-plus" class="bouton" style="margin-top:8px" hidden></button>`;
 }
-function lignesTousRobots(R, tri, sens, filtre, q) {
+function lignesTousRobots(R, tri, sens, filtre, q, voir = Infinity) {
   const f = { tous: () => true, ko: r => ["ko", "source", "attend"].includes(r.etat), pause: r => r.etat === "pause", arrete: r => r.etat === "arrete",
     prive: r => r.prive, public: r => r.prive === false, bouton: r => /^BOUTON/.test(r.quoi || ""), sans: r => !r.quoi }[filtre] || (() => true);
   const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -686,7 +687,7 @@ function lignesTousRobots(R, tri, sens, filtre, q) {
     date: r => r.date || "", minutes: r => r.minutes == null ? -1 : r.minutes }[tri];
   const desc = sens != null ? sens : (tri === "date" || tri === "minutes");
   L.sort((a, b) => { const x = cle(a), y = cle(b); return (x < y ? -1 : x > y ? 1 : norm(a.site + a.nom) < norm(b.site + b.nom) ? -1 : 1) * (desc ? -1 : 1); });
-  return { n: L.length, html: L.map(r => { const e = ETAT_ROBOT[r.etat] || [r.etat || "—", "in"];
+  return { n: L.length, html: L.slice(0, voir).map(r => { const e = ETAT_ROBOT[r.etat] || [r.etat || "—", "in"];
     return `<tr><td><div style="text-align:left;flex:1;min-width:0"><a href="${esc(r.page)}" target="_blank" rel="noopener"><b>${esc(r.nom)}</b></a> <span class="p ${r.prive ? "at" : "ok"}">${r.prive ? "privé" : r.prive === false ? "public" : "?"}</span><div class="sous" style="font-weight:400;font-size:13px">${r.quoi ? esc(r.quoi) : `<b class="moins">description à écrire</b>`}</div></div></td><td data-l="Site"><span>${esc(r.site)}</span></td><td data-l="Quand"><span class="sous">${esc(r.quand || "—")}</span></td><td data-l="État"><span>${r.lien && r.etat !== "jamais" ? `<a href="${esc(r.lien)}" target="_blank" rel="noopener" class="p ${e[1]}">${esc(e[0])}</a>` : `<span class="p ${e[1]}">${esc(e[0])}</span>`}</span></td><td data-l="Dernier passage"><span>${r.date ? dateFr(r.date) : "—"}</span></td><td data-l="Minutes" class="n"><span>${r.minutes == null ? "—" : nf(r.minutes)}</span></td></tr>`; }).join("") };
 }
 function brancherTousRobots(R) {
@@ -695,13 +696,19 @@ function brancherTousRobots(R) {
   let sens = null;
   tr.value = lire("tdb-tri-robots") || "etat"; fi.value = lire("tdb-filtre-robots") || "tous";
   if (!tr.value) tr.value = "etat"; if (!fi.value) fi.value = "tous";
-  const refaire = () => { const x = lignesTousRobots(R, tr.value, sens, fi.value, q.value); corps.innerHTML = x.html || `<tr><td colspan="6" class="sous">Aucun robot.</td></tr>`; compte.textContent = `${x.n} robot${x.n > 1 ? "s" : ""}`; };
-  q.addEventListener("input", refaire);
-  fi.addEventListener("change", () => { ecrire("tdb-filtre-robots", fi.value); refaire(); });
-  tr.addEventListener("change", () => { sens = null; ecrire("tdb-tri-robots", tr.value); refaire(); });
+  // § 60 (18/12/2026) : 30 robots à la fois (189 d'un coup = page de 130 000 px au téléphone), bouton « Voir 30 de plus »
+  const PAS = 30, plus = document.getElementById("rb-plus"); let voir = PAS;
+  const refaire = () => { const x = lignesTousRobots(R, tr.value, sens, fi.value, q.value, voir); corps.innerHTML = x.html || `<tr><td colspan="6" class="sous">Aucun robot.</td></tr>`;
+    compte.textContent = `${x.n} robot${x.n > 1 ? "s" : ""}${x.n > voir ? ` (${voir} affichés)` : ""}`;
+    plus.hidden = x.n <= voir; plus.textContent = `Voir ${Math.min(PAS, x.n - voir)} robot(s) de plus (reste ${x.n - voir})`; };
+  const depuisDebut = () => { voir = PAS; refaire(); };
+  plus.addEventListener("click", () => { voir += PAS; refaire(); });
+  q.addEventListener("input", depuisDebut);
+  fi.addEventListener("change", () => { ecrire("tdb-filtre-robots", fi.value); depuisDebut(); });
+  tr.addEventListener("change", () => { sens = null; ecrire("tdb-tri-robots", tr.value); depuisDebut(); });
   document.querySelectorAll("#rb-table th[data-tri]").forEach(th => th.addEventListener("click", () => {
     const t = th.dataset.tri; const defaut = t === "date" || t === "minutes";
-    sens = tr.value === t ? !(sens != null ? sens : defaut) : defaut; tr.value = t; ecrire("tdb-tri-robots", t); refaire(); }));
+    sens = tr.value === t ? !(sens != null ? sens : defaut) : defaut; tr.value = t; ecrire("tdb-tri-robots", t); voir = PAS; refaire(); }));
   refaire();
 }
 // PAGES PRIVÉES (17/12/2026, Ahmed) : un bouton par page privée d'un site (adresses dans les données chiffrées, pas dans cette page).

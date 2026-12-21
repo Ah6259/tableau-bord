@@ -234,8 +234,7 @@ function afficher(d) {
     <div class="boite"><table class="cartes"><thead><tr><th>N°</th><th>Partie</th><th>Quoi</th><th>Qui</th></tr></thead><tbody>${
     T.taches.map(t => `<tr><td>${esc(t.n)}</td><td data-l="Partie"><span>${esc(t.partie)}</span></td><td data-l="Quoi"><span>${esc(t.quoi)}</span></td><td data-l="Qui"><span>${esc(t.qui || "—")}</span></td></tr>`).join("")}</tbody></table></div></details>`;
 
-  h += sectionSante(d.pages_privees);
-  h += sectionPagesPrivees((d.pages_privees || []).filter(p => !p.section));
+  h += sectionPagesPrivees(d.pages_privees);
   h += sectionActivation(d.activation, minutesFinies(d));
   SITES_PASS = d.sites_pass || [];
   h += sectionClients(d.personnes);
@@ -723,19 +722,22 @@ function lignePlaces(q) {
 }
 // SANTÉ (21/12/2026, Ahmed : « ajoute ces liens à clicvia dans une nouvelle section santé ») : nos plateformes de santé (§ 99) et
 // leurs pages partenaires à partager ; lues dans pages-privees.json (champ section), chiffrées comme le reste, jamais publiques.
-function sectionSante(P) {
-  const S = (P || []).filter(p => p.section === "Santé");
-  if (!S.length) return "";
-  const groupes = {}; S.forEach(p => (groupes[p.site] = groupes[p.site] || []).push(p));
-  return `<h2>Santé</h2><div class="sous" style="margin:-4px 0 8px">Plateformes de mise en relation (§ 99). Liens partenaires à partager toi-même : ils ne sont sur aucune page publique.</div><div class="carte" style="padding:10px 14px">${
-    Object.entries(groupes).map(([site, L]) => `<p style="margin:8px 0 4px"><b>${esc(site)}</b></p>` + L.map(p => `<p style="margin:4px 0"><a href="${esc(p.lien)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:0 8px 4px 0;padding:8px 12px;border-radius:8px;background:#0B72B5;color:#fff;font-weight:700;text-decoration:none">${esc(p.titre)}</a><span class="sous">${esc(p.quoi || "")}</span></p>`).join("")).join("")
-  }<p style="margin:10px 0 4px"><b>Médecin à domicile</b> <span class="sous">— prochaine plateforme (medecin.clicvia.com), après Tahlil.</span></p></div>`;
-}
+// 21/12/2026 (Ahmed : « je préfère dans Pages privées, par section : Santé, Commandes (hygiène et eau), etc. ») : UNE section
+// « Pages privées des sites », découpée en sous-parties (champ « section » de pages-privees.json), puis par site.
+const ORDRE_PRIVEES = ["Santé", "Commandes et prix"];
+const NOTE_PRIVEES = {"Santé": "Plateformes de mise en relation (§ 99). Liens partenaires à partager toi-même : ils ne sont sur aucune page publique."};
 function sectionPagesPrivees(P) {
   if (!P || !P.length) return "";
-  return `<h2>Pages privées des sites (${P.length})</h2><div class="sous" style="margin:-4px 0 8px">Vos pages de travail : fournisseurs et commandes de l'eau, prix et commandes d'Hygiène &amp; Maison.</div><div class="carte" style="padding:10px 14px">${
-    P.map(p => `<p style="margin:6px 0"><a href="${esc(p.lien)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:0 8px 4px 0;padding:8px 12px;border-radius:8px;background:#1f883d;color:#fff;font-weight:700;text-decoration:none">${esc(p.titre)}</a><span class="sous"><b>${esc(p.site || "")}</b> — ${esc(p.quoi || "")}</span></p>`).join("")}</div>`;
+  const parts = {}; P.forEach(p => { const k = p.section || (/Eaux|Hygiène/.test(p.site || "") ? "Commandes et prix" : "Autres"); (parts[k] = parts[k] || []).push(p); });
+  const noms = [...ORDRE_PRIVEES.filter(k => parts[k]), ...Object.keys(parts).filter(k => !ORDRE_PRIVEES.includes(k))];
+  const bloc = k => { const sites = {}; parts[k].forEach(p => (sites[p.site] = sites[p.site] || []).push(p));
+    return `<h3 style="margin:14px 0 2px">${esc(k)}</h3>` + (NOTE_PRIVEES[k] ? `<div class="sous" style="margin:0 0 4px">${esc(NOTE_PRIVEES[k])}</div>` : "") +
+      Object.entries(sites).map(([site, L]) => `<p style="margin:8px 0 4px"><b>${esc(site)}</b></p>` + L.map(p => BTN_PRIVEE(p)).join("")).join("") +
+      (k === "Santé" ? `<p style="margin:10px 0 4px"><b>Médecin à domicile</b> <span class="sous">— prochaine plateforme (medecin.clicvia.com), après Tahlil.</span></p>` : ""); };
+  return `<h2>Pages privées des sites (${P.length})</h2><div class="sous" style="margin:-4px 0 8px">Vos pages de travail, rangées par partie.</div><div class="carte">` +
+    noms.map(bloc).join("") + `</div>`;
 }
+const BTN_PRIVEE = p => `<p style="margin:4px 0"><a href="${esc(p.lien)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:0 8px 4px 0;padding:8px 12px;border-radius:8px;background:#0B72B5;color:#fff;font-weight:700;text-decoration:none">${esc(p.titre)}</a><span class="sous">${esc(p.quoi || "")}</span></p>`;
 const SEUIL_SECOURS = 40;
 function minutesFinies(d) {
   if (!d) return false;

@@ -732,8 +732,7 @@ function sectionPagesPrivees(P) {
   const noms = [...ORDRE_PRIVEES.filter(k => parts[k]), ...Object.keys(parts).filter(k => !ORDRE_PRIVEES.includes(k))];
   const bloc = k => { const sites = {}; parts[k].forEach(p => (sites[p.site] = sites[p.site] || []).push(p));
     return `<h3 style="margin:14px 0 2px">${esc(k)}</h3>` + (NOTE_PRIVEES[k] ? `<div class="sous" style="margin:0 0 4px">${esc(NOTE_PRIVEES[k])}</div>` : "") +
-      Object.entries(sites).map(([site, L]) => `<p style="margin:8px 0 4px"><b>${esc(site)}</b></p>` + L.map(p => BTN_PRIVEE(p)).join("")).join("") +
-      (k === "Santé" ? `<p style="margin:10px 0 4px"><b>Médecin à domicile</b> <span class="sous">— prochaine plateforme (medecin.clicvia.com), après Tahlil.</span></p>` : ""); };
+      Object.entries(sites).map(([site, L]) => `<p style="margin:8px 0 4px"><b>${esc(site)}</b></p>` + L.map(p => BTN_PRIVEE(p)).join("")).join(""); };
   return `<h2>Pages privées des sites (${P.length})</h2><div class="sous" style="margin:-4px 0 8px">Vos pages de travail, rangées par partie.</div><div class="carte">` +
     noms.map(bloc).join("") + `</div>`;
 }

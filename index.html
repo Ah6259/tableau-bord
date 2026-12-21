@@ -234,7 +234,8 @@ function afficher(d) {
     <div class="boite"><table class="cartes"><thead><tr><th>N°</th><th>Partie</th><th>Quoi</th><th>Qui</th></tr></thead><tbody>${
     T.taches.map(t => `<tr><td>${esc(t.n)}</td><td data-l="Partie"><span>${esc(t.partie)}</span></td><td data-l="Quoi"><span>${esc(t.quoi)}</span></td><td data-l="Qui"><span>${esc(t.qui || "—")}</span></td></tr>`).join("")}</tbody></table></div></details>`;
 
-  h += sectionPagesPrivees(d.pages_privees);
+  h += sectionSante(d.pages_privees);
+  h += sectionPagesPrivees((d.pages_privees || []).filter(p => !p.section));
   h += sectionActivation(d.activation, minutesFinies(d));
   SITES_PASS = d.sites_pass || [];
   h += sectionClients(d.personnes);
@@ -719,6 +720,16 @@ function lignePlaces(q) {
   const res = [q.depots != null ? `${nf(q.depots)} dépôts d'eau trouvés (${nf(q.depots_tel)} avec téléphone)` : "",
     q.grossistes_cherches != null ? `${nf(q.grossistes_tel)} téléphones de grossistes (${nf(q.grossistes_cherches)} cherchés)` : ""].filter(Boolean).join(" ; ");
   return `<br><b class="credits">Recherches Google Maps ce mois : ${u}</b> <span class="sous">(Google bloque à ${nf(q.par_jour || 30)} par jour${q.date ? ", au " + dateFr(q.date) : ""})</span>${res ? `<br><span class="sous">Résultat : ${res}.</span>` : ""}`;
+}
+// SANTÉ (21/12/2026, Ahmed : « ajoute ces liens à clicvia dans une nouvelle section santé ») : nos plateformes de santé (§ 99) et
+// leurs pages partenaires à partager ; lues dans pages-privees.json (champ section), chiffrées comme le reste, jamais publiques.
+function sectionSante(P) {
+  const S = (P || []).filter(p => p.section === "Santé");
+  if (!S.length) return "";
+  const groupes = {}; S.forEach(p => (groupes[p.site] = groupes[p.site] || []).push(p));
+  return `<h2>Santé</h2><div class="sous" style="margin:-4px 0 8px">Plateformes de mise en relation (§ 99). Liens partenaires à partager toi-même : ils ne sont sur aucune page publique.</div><div class="carte" style="padding:10px 14px">${
+    Object.entries(groupes).map(([site, L]) => `<p style="margin:8px 0 4px"><b>${esc(site)}</b></p>` + L.map(p => `<p style="margin:4px 0"><a href="${esc(p.lien)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin:0 8px 4px 0;padding:8px 12px;border-radius:8px;background:#0B72B5;color:#fff;font-weight:700;text-decoration:none">${esc(p.titre)}</a><span class="sous">${esc(p.quoi || "")}</span></p>`).join("")).join("")
+  }<p style="margin:10px 0 4px"><b>Médecin à domicile</b> <span class="sous">— prochaine plateforme (medecin.clicvia.com), après Tahlil.</span></p></div>`;
 }
 function sectionPagesPrivees(P) {
   if (!P || !P.length) return "";

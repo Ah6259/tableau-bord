@@ -724,8 +724,10 @@ function lignePlaces(q) {
 // leurs pages partenaires à partager ; lues dans pages-privees.json (champ section), chiffrées comme le reste, jamais publiques.
 // 21/12/2026 (Ahmed : « je préfère dans Pages privées, par section : Santé, Commandes (hygiène et eau), etc. ») : UNE section
 // « Pages privées des sites », découpée en sous-parties (champ « section » de pages-privees.json), puis par site.
-const ORDRE_PRIVEES = ["Santé", "Commandes et prix"];
-const NOTE_PRIVEES = {"Santé": "Plateformes de mise en relation (§ 99). Liens partenaires à partager toi-même : ils ne sont sur aucune page publique."};
+// 23/12/2026 (Ahmed : « mets-les dans le tableau de bord : pages à vérifier par un expert du domaine ») : EN PREMIER, toute page qu'un
+// connaisseur doit relire avant publication (hadiths, versets, textes de loi, santé…) ; un nouveau contenu sensible = une ligne de pages-privees.json
+const ORDRE_PRIVEES = ["Pages à vérifier par un expert du domaine", "Santé", "Commandes et prix"];
+const NOTE_PRIVEES = {"Pages à vérifier par un expert du domaine": "À envoyer au connaisseur : rien n'est publié avant sa relecture et ton accord écrit. Ses corrections : à donner à Claude.", "Santé": "Plateformes de mise en relation (§ 99). Liens partenaires à partager toi-même : ils ne sont sur aucune page publique."};
 function sectionPagesPrivees(P) {
   if (!P || !P.length) return "";
   const parts = {}; P.forEach(p => { const k = p.section || (/Eaux|Hygiène/.test(p.site || "") ? "Commandes et prix" : "Autres"); (parts[k] = parts[k] || []).push(p); });

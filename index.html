@@ -135,6 +135,7 @@ async function ouvrir(code, garder) {
     const d = await dechiffrer(texte, code);
     if (garder) ecrire("tdb-code", code);
     $("#entree").hidden = true; $("#tdb").hidden = false; afficher(d);
+    try { ouvrirLienProche(); } catch (e) { console.warn(e); }
   } catch { ecrire("tdb-code", null); $("#msg").textContent = "Code incorrect."; }
 }
 
@@ -371,6 +372,19 @@ function brancherProches(P) {
   B.forEach(b => b.addEventListener("click", () => { choisir(b.dataset.s); if (t.value.trim()) montrer(); else r.innerHTML = ""; }));
   t.addEventListener("paste", () => setTimeout(() => { const k = Object.keys(SERVICES_PROCHES).find(c => SERVICES_PROCHES[c].mots.test(t.value)); if (k) choisir(k); }, 0));
   z.querySelector("#pr-ok").addEventListener("click", montrer);
+}
+// Lien de fin des messages WhatsApp : …/tableau-bord/#tahlil=36.84800,10.19500 ou #tbib=La-Marsa -> résultat déjà affiché, puis l'adresse est nettoyée.
+function lireLienProche(hash) {
+  const m = /^#([a-z]+)=(.{2,80})$/.exec(String(hash || "")); if (!m || !Object.hasOwn(SERVICES_PROCHES, m[1])) return null;
+  let t = m[2]; try { t = decodeURIComponent(t); } catch (e) { return null; }
+  return { service: m[1], texte: t.replace(/-/g, " ") };
+}
+function ouvrirLienProche() {
+  const l = lireLienProche(location.hash), z = document.getElementById("proches"); if (!l || !z) return;
+  const det = z.closest("details.section"); if (det) det.open = true;
+  z.querySelector("#pr-texte").value = l.texte; z.querySelector(`[data-s="${l.service}"]`).click();
+  history.replaceState(null, "", location.pathname);
+  setTimeout(() => (det || z).scrollIntoView({ block: "start" }), 60);
 }
 /*PROCHES-FIN*/
 // MODÈLES (26/12/2026, Ahmed : « donne plus d'info pour comprendre ce qui manque à faire ») : ce qui est fait + ce qui manque sous chaque modèle
@@ -1126,6 +1140,7 @@ function brancherCases() {
 new MutationObserver(brancherCases).observe($("#tdb"), {childList: true});
 
 $("#f").addEventListener("submit", e => { e.preventDefault(); const c = $("#code").value; if (c) ouvrir(c, $("#garder").checked); });
+addEventListener("hashchange", ouvrirLienProche);
 const memo = lire("tdb-code");
 if (memo) ouvrir(memo, true);
 </script>

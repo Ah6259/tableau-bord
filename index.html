@@ -37,6 +37,9 @@ tr[hidden]{display:none!important}
 a{color:var(--bleu);text-decoration:none}
 h3{font-size:14px;margin:16px 0 8px;color:var(--doux)}
 summary{cursor:pointer}
+.pr-choix{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}.pr-choix button{min-height:44px;background:var(--carte);color:var(--texte);border:1px solid var(--ligne)}.pr-choix button[aria-pressed=true]{background:var(--bleuf);color:var(--bleu);border-color:var(--bleu);font-weight:700}
+#proches textarea{display:block;width:100%;font:inherit;font-size:16px;padding:10px;margin:4px 0 10px;border:1px solid var(--ligne);border-radius:8px;background:var(--fond);color:var(--texte)}#pr-ok{background:#0B72B5;width:100%;min-height:48px;font-weight:700}
+.proches{margin:6px 0;padding-left:22px}.proches li{margin:0 0 14px}a.bp{display:inline-block;color:#fff;font-weight:700;padding:11px 14px;border-radius:8px;margin:6px 8px 0 0}
 .mod-info{font-size:13px;line-height:1.45;margin-top:6px;text-align:left;min-width:260px}td.mod-st{flex-wrap:wrap}@media(max-width:760px){.mod-info{flex:0 0 100%;min-width:0}}
 .afaire{margin:6px 0 4px;padding-left:20px}.afaire li{margin:3px 0}
 .chiffres .carte.clic{cursor:pointer;transition:border-color .15s,transform .15s}
@@ -145,6 +148,231 @@ function passTexte(p) {
   return parts.length ? parts.join(" · ") : "—";
 }
 
+// Copie EXACTE de la plateforme commune (plateforme mise en relation/moteur/relation.js), vérifiée par test_page_proches.mjs.
+/*RELATION-DEBUT*/
+/* Plateforme de mise en relation — LE moteur commun (21/12/2026, demande d'Ahmed : « réutilisable pour tout autre métier »).
+   Un service = une fiche de réglages (services.json) : qui se déplace (executant : infirmier, livreur, médecin…), où ça va / d'où ça
+   vient (destination : laboratoire, grossiste, pharmacie… ou rien), délai de réponse, notre part par visite.
+   Fonctions PURES (aucun réseau, aucune date lue en cachette : « maintenant » est toujours donné) : le même fichier sert à la page
+   d'essai (navigateur) et servira au serveur (Cloudflare Worker). Testé par test_relation.mjs.
+
+   Règles d'Ahmed (21/12/2026) :
+   - le pro INSCRIT et DISPONIBLE le plus proche reçoit la demande ; sans réponse dans le délai (15 min) -> le suivant ;
+   - destination : la plus proche ; les ADHÉRENTS (qui paient) passent en premier ;
+   - argent : le pro encaisse tout ; la plateforme COMPTE notre part (montant fixe par visite confirmée par le patient) ;
+     dette en retard = plus de nouvelles demandes. Même chose pour les destinations adhérentes. */
+(function (racine) {
+  "use strict";
+
+  /** Distance à vol d'oiseau en km (formule de haversine). */
+  function distanceKm(a, b) {
+    const R = 6371, rad = x => x * Math.PI / 180;
+    const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+
+  /** Pros qui peuvent recevoir la demande, du plus proche au plus loin.
+      Exclus : pas de position, pas disponible, bloqué (dette en retard), trop loin pour lui (rayon_km), déjà essayés. */
+  function candidats(pros, position, deja = []) {
+    return pros
+      .filter(p => p.lat != null && p.lon != null && p.disponible !== false && !p.bloque && !deja.includes(p.id))
+      .map(p => ({ pro: p, km: distanceKm(position, p) }))
+      .filter(x => x.km <= (x.pro.rayon_km || 10))
+      .sort((a, b) => a.km - b.km);
+  }
+
+  /** Destination (laboratoire, grossiste…) : les adhérents d'abord (si l'un est à moins de rayon_adherent_km), sinon la plus proche.
+      Si le patient a choisi « mon laboratoire » (choix.id), c'est lui, toujours. */
+  function destination(lieux, position, service, choix) {
+    if (choix && choix.id) return lieux.find(l => l.id === choix.id) || { id: null, nom: choix.nom, choisi_par_patient: true };
+    const exclus = service.exclure_specialites || [];
+    const ok = lieux.filter(l => l.lat != null && !(l.specialites || []).some(s => exclus.includes(s)))
+      .map(l => ({ lieu: l, km: distanceKm(position, l) })).sort((a, b) => a.km - b.km);
+    const adh = ok.find(x => x.lieu.adherent && !x.lieu.bloque && x.km <= (service.rayon_adherent_km || 8));
+    const r = adh || ok[0];
+    return r ? Object.assign({}, r.lieu, { km: Math.round(r.km * 10) / 10 }) : null;
+  }
+
+  /** Nouvelle demande. */
+  function creerDemande(service, d, maintenant) {
+    return { id: d.id, service: service.id, position: d.position, adresse: d.adresse || "", nom: d.nom, tel: d.tel,
+      frequence: d.frequence || "une-fois", rappel_ok: !!d.rappel_ok, cree: maintenant, statut: "recherche",
+      propositions: [], pro: null, destination: null };
+  }
+
+  /** Fait avancer la demande : envoie au pro suivant si personne n'attend, expire celui dont le délai est passé.
+      Rend la demande mise à jour + la liste des notifications à envoyer (le serveur ou la page d'essai les envoie). */
+  function avancer(demande, pros, service, maintenant) {
+    const d = JSON.parse(JSON.stringify(demande)), notifs = [];
+    if (d.statut !== "recherche") return { demande: d, notifs };
+    const delai = (service.delai_min || 15) * 60000;
+    const enCours = d.propositions.find(p => p.statut === "attente");
+    if (enCours && maintenant - enCours.envoyee < delai) return { demande: d, notifs };
+    if (enCours) { enCours.statut = "expiree"; enCours.fin = maintenant; }
+    const deja = d.propositions.map(p => p.pro);
+    const c = candidats(pros, d.position, deja)[0];
+    if (!c) { d.statut = "personne"; notifs.push({ a: "patient", type: "personne", demande: d.id }); return { demande: d, notifs }; }
+    d.propositions.push({ pro: c.pro.id, km: Math.round(c.km * 10) / 10, envoyee: maintenant, statut: "attente" });
+    notifs.push({ a: c.pro.id, type: "nouvelle-demande", demande: d.id, km: Math.round(c.km * 10) / 10, expire: maintenant + delai });
+    return { demande: d, notifs };
+  }
+
+  /** Réponse du pro. « accepte » : demande confiée, destination choisie, patient prévenu. « refuse » : le suivant tout de suite. */
+  function repondre(demande, proId, reponse, pros, lieux, service, maintenant, choixDestination) {
+    const d = JSON.parse(JSON.stringify(demande));
+    const p = d.propositions.find(x => x.pro === proId && x.statut === "attente");
+    if (!p || d.statut !== "recherche") return { demande: d, notifs: [], erreur: "plus-disponible" };
+    p.fin = maintenant;
+    if (reponse === "accepte") {
+      p.statut = "acceptee"; d.statut = "confiee"; d.pro = proId;
+      d.destination = service.destination ? destination(lieux, d.position, service, choixDestination) : null;
+      return { demande: d, notifs: [{ a: "patient", type: "confiee", demande: d.id, pro: proId }] };
+    }
+    p.statut = "refusee";
+    return avancer(d, pros, service, maintenant);
+  }
+
+  /** Le patient confirme la visite (« l'infirmier est venu »). Seule une visite confirmée compte pour notre part. */
+  function confirmerVisite(demande, venu, maintenant) {
+    const d = JSON.parse(JSON.stringify(demande));
+    if (d.statut !== "confiee") return d;
+    d.statut = venu ? "faite" : "non-venue"; d.confirmee = maintenant;
+    if (venu && d.frequence !== "une-fois") d.prochain_rappel = prochaineDate(maintenant, d.frequence, 3);
+    return d;
+  }
+
+  /** Date du rappel : prochaine analyse moins « jours_avant » jours. */
+  const MOIS = { "1-mois": 1, "3-mois": 3, "6-mois": 6, "1-an": 12 };
+  function prochaineDate(depuis, frequence, joursAvant) {
+    const t = new Date(depuis); t.setMonth(t.getMonth() + (MOIS[frequence] || 0)); return t.getTime() - joursAvant * 86400000;
+  }
+
+  /** Ce que chaque pro (et chaque destination adhérente) nous doit : visites FAITES et pas encore payées. */
+  function parts(demandes, service) {
+    const pros = {}, lieux = {};
+    for (const d of demandes) {
+      if (d.statut !== "faite" || d.paye) continue;
+      pros[d.pro] = (pros[d.pro] || 0) + (service.part_pro || 0);
+      if (d.destination && d.destination.adherent) lieux[d.destination.id] = (lieux[d.destination.id] || 0) + (service.part_destination || 0);
+    }
+    return { pros, lieux };
+  }
+
+  /** Pros à bloquer : dette plus vieille que « jours_retard » (date de la plus ancienne visite non payée). */
+  function aBloquer(demandes, maintenant, joursRetard) {
+    const vieux = {};
+    for (const d of demandes) if (d.statut === "faite" && !d.paye) vieux[d.pro] = Math.min(vieux[d.pro] || Infinity, d.confirmee);
+    return Object.keys(vieux).filter(id => maintenant - vieux[id] > joursRetard * 86400000);
+  }
+
+  /** QUALITÉ (Ahmed 21/12/2026 : « un service qui mesure la qualité de notre service »).
+      Après la visite, le patient donne une note de 1 à 5, dit si le pro était à l'heure, et peut écrire un mot. */
+  function noterVisite(demande, avis, maintenant) {
+    const d = JSON.parse(JSON.stringify(demande));
+    const n = Math.max(1, Math.min(5, Math.round(+avis.note || 0)));
+    d.avis = { note: n, a_l_heure: avis.a_l_heure !== false, mot: String(avis.mot || "").slice(0, 500), date: maintenant };
+    return d;
+  }
+
+  /** Les chiffres de qualité d'un ensemble de demandes (tout le service, ou un seul pro avec proId).
+      delai_acceptation_min : temps entre la demande et le « oui » d'un pro (médiane) ; passages : pros sollicités avant le oui. */
+  function indicateurs(demandes, proId) {
+    const ds = proId ? demandes.filter(d => d.pro === proId || (d.propositions || []).some(p => p.pro === proId)) : demandes;
+    const acceptees = ds.filter(d => d.pro && (!proId || d.pro === proId));
+    const delais = acceptees.map(d => { const p = d.propositions.find(x => x.statut === "acceptee"); return p ? (p.fin - d.cree) / 60000 : null; })
+      .filter(x => x != null).sort((a, b) => a - b);
+    const notes = ds.filter(d => d.avis && (!proId || d.pro === proId)).map(d => d.avis);
+    const pc = (a, b) => b ? Math.round(100 * a / b) : null;
+    const props = proId ? ds.flatMap(d => d.propositions.filter(p => p.pro === proId)) : [];
+    return {
+      demandes: ds.length,
+      sans_pro_pc: proId ? null : pc(ds.filter(d => d.statut === "personne").length, ds.length),
+      delai_acceptation_min: delais.length ? Math.round((delais[Math.floor((delais.length - 1) / 2)] + delais[Math.ceil((delais.length - 1) / 2)]) / 2) : null,
+      passages_moyens: acceptees.length ? Math.round(10 * acceptees.reduce((s, d) => s + d.propositions.length, 0) / acceptees.length) / 10 : null,
+      reponse_pc: proId ? pc(props.filter(p => p.statut === "acceptee" || p.statut === "refusee").length, props.length) : null,
+      venue_pc: pc(ds.filter(d => d.statut === "faite" && (!proId || d.pro === proId)).length,
+        ds.filter(d => (d.statut === "faite" || d.statut === "non-venue") && (!proId || d.pro === proId)).length),
+      note_moyenne: notes.length ? Math.round(10 * notes.reduce((s, a) => s + a.note, 0) / notes.length) / 10 : null,
+      a_l_heure_pc: pc(notes.filter(a => a.a_l_heure).length, notes.length),
+      avis: notes.length,
+      mauvais_avis: notes.filter(a => a.note <= 2).length
+    };
+  }
+
+  /** Pros à surveiller : note moyenne < seuil sur au moins 3 avis, ou une absence (« pas venu »). Ahmed décide quoi faire. */
+  function aSurveiller(demandes, seuil) {
+    const ids = [...new Set(demandes.map(d => d.pro).filter(Boolean))];
+    return ids.map(id => ({ pro: id, ...indicateurs(demandes, id) }))
+      .filter(x => (x.avis >= 3 && x.note_moyenne < (seuil || 3.5)) || demandes.some(d => d.pro === x.pro && d.statut === "non-venue"));
+  }
+
+  const api = { distanceKm, candidats, destination, creerDemande, avancer, repondre, confirmerVisite, prochaineDate, parts, aBloquer, noterVisite, indicateurs, aSurveiller };
+  if (typeof module === "object" && module.exports) module.exports = api; else racine.Relation = api;
+})(typeof self !== "undefined" ? self : this);
+/*RELATION-FIN*/
+/*PROCHES-DEBUT*/
+// TROUVER LE PLUS PROCHE (26/12/2026, Ahmed) : message WhatsApp ou quartier du client -> pros les plus proches, pour les 3 plateformes.
+// Tout se calcule dans la page : ni la position ni le message du client ne sont enregistrés ou envoyés. Le tri = la plateforme commune ci-dessus.
+const SERVICES_PROCHES = {
+  tahlil: { nom: "Tahlil", mots: /tahlil|prise de sang|تحليل|تحاليل|سحب/i, quoi: "une prise de sang à domicile", listes: [["infirmier", "Infirmiers", 5], ["laboratoire", "Laboratoires", 3, "Un infirmier peut-il vous déposer les tubes d'une prise de sang à domicile, et jusqu'à quelle heure ?"]] },
+  tbib: { nom: "Tbib", mots: /tbib|m[ée]decin|طبيب/i, quoi: "une visite de médecin à domicile", listes: [["medecin", "Médecins", 5], ["pharmacie", "Pharmacies", 3, "Êtes-vous ouverts en ce moment ?"]] },
+  eau: { nom: "Prix des Eaux", mots: /stika|eau min|commande d.eau|ماء|مياه/i, quoi: "une livraison d'eau minérale", listes: [["eau", "Dépôts d'eau", 6]] }
+};
+const simpleProche = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\u0600-\u06ff]+/g, " ").trim();
+function lirePosition(texte, quartiers) {
+  let t = String(texte || ""); try { t = decodeURIComponent(t); } catch (e) { /* texte avec un % seul */ }
+  const m = /(3[0-7]\.\d{2,})\s*,\s*\+?((?:7|8|9|10|11)\.\d{2,})/.exec(t);
+  if (m) {
+    const p = { lat: +m[1], lon: +m[2], exacte: true }; let q = null, mieux = 4;
+    for (const v of Object.values(quartiers || {})) { const k = Relation.distanceKm(p, { lat: v[1], lon: v[2] }); if (k < mieux) { mieux = k; q = v; } }
+    return { ...p, quartier: q ? q[0] : "" };
+  }
+  const s = " " + simpleProche(t) + " "; let trouve = null, n = 0;
+  for (const [k, v] of Object.entries(quartiers || {})) if (k.length > n && s.includes(" " + k + " ")) { trouve = v; n = k.length; }
+  if (trouve) return { lat: trouve[1], lon: trouve[2], exacte: false, quartier: trouve[0] };
+  return { erreur: /goo\.gl|maps\.app/i.test(t) ? "Ce lien court ne contient pas la position. Ouvrez-le dans Google Maps, puis collez ici les deux nombres (ex. 36.8065, 10.1815) ou le quartier."
+    : t.trim() ? "Position non trouvée. Écrivez le quartier (ex. La Marsa) ou collez les deux nombres de la position." : "Collez d'abord le message du client, sa position ou son quartier." };
+}
+function plusProches(liste, pos, precision, n) {
+  const pros = (liste || []).map((x, i) => ({ id: i, nom: x[0], lat: x[1], lon: x[2], tel: x[3], lieu: x[4], precision: x[5], note: x[6], rayon_km: 25 }));
+  return Relation.candidats(pros.filter(p => p.precision === precision), pos).slice(0, n);
+}
+function carteProche(x, pos, S, question) {
+  const p = x.pro, k = x.km < 10 ? x.km.toFixed(1).replace(".", ",") : Math.round(x.km), b = (u, t, c) => `<a class="bp" style="background:${c}" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}</a>`;
+  const msg = question ? `Bonjour, ici Clicvia (${S.nom}). ${question}` : `Bonjour, ici Clicvia (${S.nom}). Nous avons une demande pour ${S.quoi}${pos.quartier ? " vers " + pos.quartier : ""}, à environ ${k} km de vous. Êtes-vous disponible ?`;
+  return `<li><b>${esc(p.nom)}</b> <span class="p in">${p.precision === "v" || !pos.exacte ? "≈ " : ""}${k} km</span>${p.note ? ` <span class="sous">${esc(p.note)}</span>` : ""}<div class="sous">${esc(p.lieu || "")}${p.tel ? " · " + esc(p.tel.replace(/(\d\d)(\d{3})(\d{3})/, "$1 $2 $3")) : " · pas de téléphone chez nous"}</div>
+    <div>${p.tel ? (/^[2459]/.test(p.tel) ? b(`https://wa.me/216${p.tel}?text=${encodeURIComponent(msg)}`, "WhatsApp", "#1F7A3D") : "") + b("tel:+216" + p.tel, "Appeler", "#0B72B5")
+      : b("https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.nom + " " + (p.lieu || "")), "Téléphone sur Google Maps", "#0B72B5")}</div></li>`;
+}
+function resultatProches(P, cle, texte) {
+  const pos = lirePosition(texte, P.quartiers), S = SERVICES_PROCHES[cle];
+  if (pos.erreur) return `<p class="moins">${esc(pos.erreur)}</p>`;
+  let h = `<p><b>${S.nom}</b> · client ${pos.exacte ? "à sa position GPS" : "au centre du quartier"}${pos.quartier ? ` : <b>${esc(pos.quartier)}</b>` : ""}</p>`;
+  for (const [m, nom, n, question] of S.listes) {
+    const e = plusProches(P[m], pos, "e", n), v = plusProches(P[m], pos, "v", 5);
+    h += `<h3>${nom} : les plus proches</h3>` + (e.length ? `<ol class="proches">${e.map(x => carteProche(x, pos, S, question)).join("")}</ol>` : `<p class="vide">Aucune adresse exacte connue à moins de 25 km.</p>`);
+    if (v.length) h += `<details><summary class="sous">Autres : adresse exacte inconnue, distance peu sûre</summary><ol class="proches">${v.map(x => carteProche(x, pos, S, question)).join("")}</ol></details>`;
+  }
+  return h + `<p class="sous">Ces noms viennent de nos listes : ils ne sont pas encore inscrits. Demandez d'abord s'ils font ce service. Le message prêt ne contient ni nom ni téléphone du client.</p>`;
+}
+function sectionProches(P) {
+  if (!P) return "";
+  return `<h2>Trouver le plus proche</h2><div class="sous" style="margin:-4px 0 8px">Collez le message WhatsApp du client, sa position ou son quartier. Rien n'est enregistré ni envoyé.</div>
+  <div class="carte" id="proches" style="padding:12px 14px"><div class="pr-choix" role="group" aria-label="Plateforme">${Object.entries(SERVICES_PROCHES).map(([k, s], i) => `<button type="button" data-s="${k}" aria-pressed="${i === 0}">${s.nom}</button>`).join("")}</div>
+  <label for="pr-texte" class="sous">Message, position ou quartier du client</label><textarea id="pr-texte" rows="3" autocomplete="off" placeholder="Ex. La Marsa"></textarea>
+  <button type="button" id="pr-ok">Trouver le plus proche</button><div id="pr-res" aria-live="polite"></div></div>`;
+}
+function brancherProches(P) {
+  const z = document.getElementById("proches"); if (!z || !P) return;
+  const t = z.querySelector("#pr-texte"), r = z.querySelector("#pr-res"), B = [...z.querySelectorAll("[data-s]")];
+  const choisi = () => B.find(b => b.getAttribute("aria-pressed") === "true").dataset.s, choisir = k => B.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.s === k)));
+  const montrer = () => { r.innerHTML = resultatProches(P, choisi(), t.value); };
+  B.forEach(b => b.addEventListener("click", () => { choisir(b.dataset.s); montrer(); }));
+  t.addEventListener("paste", () => setTimeout(() => { const k = Object.keys(SERVICES_PROCHES).find(c => SERVICES_PROCHES[c].mots.test(t.value)); if (k) choisir(k); }, 0));
+  z.querySelector("#pr-ok").addEventListener("click", montrer);
+}
+/*PROCHES-FIN*/
 // MODÈLES (26/12/2026, Ahmed : « donne plus d'info pour comprendre ce qui manque à faire ») : ce qui est fait + ce qui manque sous chaque modèle
 function modelesHtml(l) {
   return `<h2>Modèles de site</h2><div class="carte boite"><table class="cartes"><thead><tr><th>Modèle</th><th>Statut</th><th>Sert à</th><th>Où</th><th>Dernière modification</th></tr></thead><tbody>${
@@ -201,6 +429,7 @@ function afficher(d) {
   h += tableRobots(arretes, "Robots qui ne tournent plus", "Plus aucun passage depuis 7 jours : jamais comptés rouges.", "in", "arr");
   h += sectionTousRobots(d.tous_robots);
   h += sectionAutonomie(d);
+  h += sectionProches(d.proches);
   h += `<h2>Sites</h2><div class="sous" style="margin:-4px 0 8px">Touchez une ligne pour voir le détail.</div><div class="carte boite"><table class="cartes"><thead><tr>
     <th>Site</th><th>Statut</th><th>Mise à jour</th><th class="n">Total</th><th class="n">Ajoutés aujourd'hui</th><th class="n">Depuis hier</th><th class="n">7 jours</th><th class="n">Google (28 j)</th><th>Visiteurs</th><th>Pass / abonnés</th><th>Robots</th></tr></thead><tbody>`;
   S.forEach((s, i) => {
@@ -253,6 +482,7 @@ function afficher(d) {
   $("#tdb").innerHTML = h;
   compacter($("#tdb"));
   brancherTousRobots(d.tous_robots);
+  brancherProches(d.proches);
   brancherFiltreClients(d.personnes);
   document.querySelectorAll("tr.site").forEach(tr => tr.addEventListener("click", () => { const x = document.getElementById(tr.dataset.d); x.hidden = !x.hidden; }));
   $("#sortir").addEventListener("click", () => { ecrire("tdb-code", null); location.reload(); });

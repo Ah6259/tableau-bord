@@ -37,6 +37,7 @@ tr[hidden]{display:none!important}
 a{color:var(--bleu);text-decoration:none}
 h3{font-size:14px;margin:16px 0 8px;color:var(--doux)}
 summary{cursor:pointer}
+.mod-info{font-size:13px;line-height:1.45;margin-top:6px;text-align:left;min-width:260px}td.mod-st{flex-wrap:wrap}@media(max-width:760px){.mod-info{flex:0 0 100%;min-width:0}}
 .afaire{margin:6px 0 4px;padding-left:20px}.afaire li{margin:3px 0}
 .chiffres .carte.clic{cursor:pointer;transition:border-color .15s,transform .15s}
 .chiffres .carte.clic:hover,.chiffres .carte.clic:focus-visible{border-color:var(--bleu);outline:none;transform:translateY(-1px)}
@@ -144,6 +145,14 @@ function passTexte(p) {
   return parts.length ? parts.join(" · ") : "—";
 }
 
+// MODÈLES (26/12/2026, Ahmed : « donne plus d'info pour comprendre ce qui manque à faire ») : ce qui est fait + ce qui manque sous chaque modèle
+function modelesHtml(l) {
+  return `<h2>Modèles de site</h2><div class="carte boite"><table class="cartes"><thead><tr><th>Modèle</th><th>Statut</th><th>Sert à</th><th>Où</th><th>Dernière modification</th></tr></thead><tbody>${
+    l.map(m => `<tr><td>${esc(m.nom)}</td><td data-l="Statut" class="mod-st"><span><span class="p ${m.statut === "actif" ? "ok" : "at"}">${esc(m.statut)}</span></span>${
+      m.reste ? `<div class="mod-info"><div><b>Fait :</b> ${esc(m.fait)}</div>${m.reste.length ? `<b>Reste à faire (${m.reste.length}) :</b><ol class="afaire">${m.reste.map(x => `<li>${esc(x)}</li>`).join("")}</ol>`
+        : `<div class="plus">✓ Rien ne manque</div>`}</div>` : ""}</td><td data-l="Sert à"><span>${esc(m.sert)}</span></td><td data-l="Où"><span><span class="sous">${esc(m.ou)}</span></span></td><td data-l="Modifié"><span>${dateFr(m.maj)}</span></td></tr>`).join("")}</tbody></table></div>`;
+}
+
 function afficher(d) {
   const S = d.sites;
   // 23/10/2026 : état ok | ko (à réparer) | attend (réparation envoyée, attend son prochain passage) | arrete (ne tourne plus)
@@ -214,8 +223,7 @@ function afficher(d) {
   });
   h += `</tbody></table></div>`;
 
-  h += `<h2>Modèles de site</h2><div class="carte boite"><table class="cartes"><thead><tr><th>Modèle</th><th>Statut</th><th>Sert à</th><th>Où</th><th>Dernière modification</th></tr></thead><tbody>${
-    d.modeles.map(m => `<tr><td>${esc(m.nom)}</td><td data-l="Statut"><span><span class="p ${m.statut === "actif" ? "ok" : "at"}">${esc(m.statut)}</span></span></td><td data-l="Sert à"><span>${esc(m.sert)}</span></td><td data-l="Où"><span><span class="sous">${esc(m.ou)}</span></span></td><td data-l="Modifié"><span>${dateFr(m.maj)}</span></td></tr>`).join("")}</tbody></table></div>`;
+  h += modelesHtml(d.modeles);
 
   const groupes = [...new Set(d.projets.map(p => p.groupe))];
   h += `<h2>Projets futurs (${d.projets.length})</h2><div class="sous" style="margin:-4px 0 8px">Lus chaque matin dans « liste des idees de sites.md » et « liste des idees du robot.md ». Touchez un projet pour le détail.</div>`;

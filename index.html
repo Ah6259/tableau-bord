@@ -368,7 +368,7 @@ function brancherProches(P) {
   const t = z.querySelector("#pr-texte"), r = z.querySelector("#pr-res"), B = [...z.querySelectorAll("[data-s]")];
   const choisi = () => B.find(b => b.getAttribute("aria-pressed") === "true").dataset.s, choisir = k => B.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.s === k)));
   const montrer = () => { r.innerHTML = resultatProches(P, choisi(), t.value); };
-  B.forEach(b => b.addEventListener("click", () => { choisir(b.dataset.s); montrer(); }));
+  B.forEach(b => b.addEventListener("click", () => { choisir(b.dataset.s); if (t.value.trim()) montrer(); else r.innerHTML = ""; }));
   t.addEventListener("paste", () => setTimeout(() => { const k = Object.keys(SERVICES_PROCHES).find(c => SERVICES_PROCHES[c].mots.test(t.value)); if (k) choisir(k); }, 0));
   z.querySelector("#pr-ok").addEventListener("click", montrer);
 }

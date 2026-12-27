@@ -422,6 +422,7 @@ function afficher(d) {
     ${d.bing && d.bing.dernier && d.bing.dernier.semaine ? `<div class="carte"><b class="plus">${nf(d.bing.dernier.semaine.clics)}</b><span>clics Bing en 7 jours</span></div>` : d.bing && !d.bing.etat.ok ? `<div class="carte"><b class="moins">Bing</b><span>relevé impossible (voir « Bing »)</span></div>` : ""}
     ${d.sauvegardes ? `<div class="carte"><b class="${d.sauvegardes.pourcent > 80 ? "moins" : "plus"}">${mo(d.sauvegardes.reste)}</b><span>libres sur 10 Go (sauvegardes Cloudflare)</span></div>` : ""}
     ${d.minutes ? `<div class="carte"><b class="${d.minutes.fin_prevue ? "moins" : "plus"}">${nf(d.minutes.reste)}</b><span>minutes GitHub restantes sur ${nf(d.minutes.quota)}</span></div>` : ""}
+    ${d.emails ? `<div class="carte"><b id="em-case">${caseEmails(d.emails.releve)}</b><span>e-mails envoyés aujourd’hui sur 100</span></div>` : ""}
   </div>`;
   const tableRobots = (liste, titre, sous, cls, pre) => !liste.length ? "" : `<h2>${titre}</h2><div class="sous" style="margin:-4px 0 8px">${sous}</div><div class="carte boite"><table class="cartes"><thead><tr><th>Site</th><th>Robot</th><th>Dépôt</th><th>Dernier passage</th></tr></thead><tbody>${
     liste.map((r, i) => `<tr class="site" data-d="${pre}${i}"><td>${esc(r.site)}</td><td data-l="Robot"><span><span class="p ${cls}">${esc(r.nom)} ▸</span>${r.description ? `<div class="sous">${esc(r.description)}</div>` : ""}</span></td><td data-l="Dépôt"><span>${esc(r.depot)}</span></td><td data-l="Dernier passage"><span>${dateFr(r.date)}</span></td></tr>
@@ -433,6 +434,7 @@ function afficher(d) {
   h += sectionClassement(d);
   h += sectionIndexation(d.indexation);
   h += sectionMinutes(d.minutes);
+  h += sectionEmails(d.emails);
   h += sectionDepenses(d.depenses);
   h += sectionReseaux(d.reseaux);
   h += sectionVisites(d.visites);
@@ -497,6 +499,7 @@ function afficher(d) {
   compacter($("#tdb"));
   brancherTousRobots(d.tous_robots);
   brancherProches(d.proches);
+  lireEmails(d.emails); document.getElementById("em-actualiser")?.addEventListener("click", () => lireEmails(d.emails));
   brancherFiltreClients(d.personnes);
   document.querySelectorAll("tr.site").forEach(tr => tr.addEventListener("click", () => { const x = document.getElementById(tr.dataset.d); x.hidden = !x.hidden; }));
   $("#sortir").addEventListener("click", () => { ecrire("tdb-code", null); location.reload(); });
@@ -505,6 +508,38 @@ function afficher(d) {
     if (sel && z) sel.addEventListener("change", () => { ecrire("tdb-tri-google", sel.value); z.outerHTML = `<div id="sec-classement">${sectionClassementBrute(DERNIERES)}</div>`; brancherClassement(); }); }
 }
 
+/*EMAILS-DEBUT*/
+// 27/12/2026 (Ahmed : « j'aimerais bien suivre ces 100 e-mails ») : partage des 100 e-mails gratuits par jour (Worker email-clients, PARTAGE),
+// relu EN DIRECT à l'ouverture et au bouton « Actualiser » ; sinon la copie du matin.
+const totalJour = j => j ? j.pass + j.affiche + j.autre : 0;
+const caseEmails = q => q && q.jours ? nf(totalJour(q.jours[0])) : "—";
+const PARTS_EMAILS = [["pass", "Pass", "commandes (client + copie pour toi) et rappels : place toujours réservée"], ["affiche", "Affiches", "annonces déposées ; au-delà, l’affiche part le lendemain"], ["autre", "Autres", "alertes par e-mail, « Votre avis », fiches des annuaires ; plus si les affiches laissent de la place"]];
+function corpsEmails(q, direct) {
+  if (!q || !q.jours) return `<div class="carte" style="padding:12px 14px">Compteur illisible pour le moment. Touchez « Actualiser ».</div>`;
+  const avant = q.jours.slice(1).filter(x => totalJour(x)), j = q.jours[0], t = totalJour(j), max = q.partage.total, coul = pc => pc >= 90 ? "var(--rouge)" : pc >= 70 ? "var(--orange)" : "var(--vert)";
+  const barre = (n, m) => { const pc = Math.min(100, Math.round(n / m * 100)); return `<div role="progressbar" aria-valuenow="${pc}" aria-valuemin="0" aria-valuemax="100" style="height:12px;border-radius:99px;background:var(--fond);border:1px solid var(--ligne);margin:6px 0;overflow:hidden"><div style="height:100%;width:${pc}%;background:${coul(pc)}"></div></div>`; };
+  return `<div class="carte" style="padding:12px 14px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span><b style="font-size:20px">${nf(t)}</b> envoyés aujourd’hui</span><span><b style="font-size:20px">${nf(max - t)}</b> restants</span></div>${barre(t, max)}
+    ${PARTS_EMAILS.map(([k, nom, quoi]) => `<div style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:10px"><b>${nom}</b><b>${nf(j[k])} / ${nf(q.partage[k])}</b></div>${barre(j[k], q.partage[k])}<div class="sous">${quoi}</div></div>`).join("")}
+    ${q.attente ? `<p style="margin:12px 0 0"><b>${nf(q.attente)}</b> affiche${q.attente > 1 ? "s" : ""} en attente (annonce pas encore en ligne, ou envoi demain).</p>` : ""}
+    <p class="sous" style="margin:12px 0 0">${direct ? "Chiffres en direct." : "Copie du matin."}</p></div>
+  ${avant.length ? `<h3>Les jours d’avant</h3><div class="carte" style="padding:4px 14px">${avant.map(x => `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0"><span><b>${dateFr(x.jour)}</b><br><span class="sous">Pass ${nf(x.pass)} · Affiches ${nf(x.affiche)} · Autres ${nf(x.autre)}</span></span><b>${nf(totalJour(x))}</b></div>`).join("")}</div>` : ""}`;
+}
+function sectionEmails(e) {
+  if (!e) return "";
+  return `<h2>E-mails du jour (100 gratuits)</h2><div class="sous" style="margin:-4px 0 8px">Le service gratuit envoie 100 e-mails par jour pour tous les sites. Le compteur repart à zéro chaque nuit à 1 h.</div><div id="em-corps">${corpsEmails(e.releve, false)}</div><button type="button" id="em-actualiser" style="min-height:44px;margin-top:8px">Actualiser</button>`;
+}
+async function lireEmails(e) {
+  const z = document.getElementById("em-corps"), b = document.getElementById("em-actualiser"), c = document.getElementById("em-case");
+  if (!z || !e) return;
+  if (b) b.textContent = "Lecture…";
+  try {
+    const q = await (await fetch("https://api-email.clicvia.com/quota?k=" + e.k, { cache: "no-store" })).json();
+    if (!q.ok) throw new Error("jeton");
+    z.innerHTML = corpsEmails(q, true); if (c) c.textContent = caseEmails(q);
+    if (b) b.textContent = "Actualisé à " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  } catch (x) { if (b) b.textContent = "Pas de réponse, réessayer"; }
+}
+/*EMAILS-FIN*/
 // 15/11/2026 (Ahmed : « ajoute le calcul des minutes restantes des 2 000 ») : minutes GitHub des dépôts PRIVÉS (les publics
 // sont gratuits). Estimées par le robot comme GitHub les compte : durée de chaque passage arrondie à la minute supérieure.
 function sectionMinutes(m) {
@@ -1114,7 +1149,7 @@ window.addEventListener("afterprint", () => document.querySelectorAll("details.s
 // Test qui bloque : test_boutons.mjs (outil commun « outils visibilite/cliquer_tout.mjs »).
 const CASES = [[/n'ajoutent plus rien/i, /Sites qui (n'ajoutent plus rien|grandissent)/], [/sites en ligne/i, /^Sites$/], [/Google/i, /^Classement Google/], [/autonomes/i, /^Autonomie/],
   [/à réparer|en échec/i, /^Robots (à réparer|en échec)/], [/attendent/i, /^Réparés/],
-  [/Pass actifs/i, /^Clients/], [/un client a payé/i, /^Activer un Pass/], [/minutes GitHub/i, /^Minutes GitHub/], [/abonnements par mois/i, /^Dépenses et abonnements/], [/ajoutés aujourd/i, /^Sites$/], [/clients et abonnés/i, /^Clients/],
+  [/Pass actifs/i, /^Clients/], [/un client a payé/i, /^Activer un Pass/], [/minutes GitHub/i, /^Minutes GitHub/], [/e-mails envoyés/i, /^E-mails du jour/], [/abonnements par mois/i, /^Dépenses et abonnements/], [/ajoutés aujourd/i, /^Sites$/], [/clients et abonnés/i, /^Clients/],
   [/pages vues/i, /^Visites des 7/], [/Bing/i, /^Bing/], [/sauvegardes Cloudflare/i, /^Sauvegardes/]];
 function brancherCases() {
   document.querySelectorAll(".chiffres .carte").forEach(c => {

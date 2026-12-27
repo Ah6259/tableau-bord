@@ -422,6 +422,7 @@ function afficher(d) {
     ${d.bing && d.bing.dernier && d.bing.dernier.semaine ? `<div class="carte"><b class="plus">${nf(d.bing.dernier.semaine.clics)}</b><span>clics Bing en 7 jours</span></div>` : d.bing && !d.bing.etat.ok ? `<div class="carte"><b class="moins">Bing</b><span>relevé impossible (voir « Bing »)</span></div>` : ""}
     ${d.sauvegardes ? `<div class="carte"><b class="${d.sauvegardes.pourcent > 80 ? "moins" : "plus"}">${mo(d.sauvegardes.reste)}</b><span>libres sur 10 Go (sauvegardes Cloudflare)</span></div>` : ""}
     ${d.minutes ? `<div class="carte"><b class="${d.minutes.fin_prevue ? "moins" : "plus"}">${nf(d.minutes.reste)}</b><span>minutes GitHub restantes sur ${nf(d.minutes.quota)}</span></div>` : ""}
+    ${caseLimites(d.limites)}
     ${d.emails ? `<div class="carte"><b id="em-case">${caseEmails(d.emails.releve)}</b><span>e-mails envoyés aujourd’hui sur 100</span></div>` : ""}
   </div>`;
   const tableRobots = (liste, titre, sous, cls, pre) => !liste.length ? "" : `<h2>${titre}</h2><div class="sous" style="margin:-4px 0 8px">${sous}</div><div class="carte boite"><table class="cartes"><thead><tr><th>Site</th><th>Robot</th><th>Dépôt</th><th>Dernier passage</th></tr></thead><tbody>${
@@ -434,6 +435,7 @@ function afficher(d) {
   h += sectionClassement(d);
   h += sectionIndexation(d.indexation);
   h += sectionMinutes(d.minutes);
+  h += sectionLimites(d.limites);
   h += sectionEmails(d.emails);
   h += sectionDepenses(d.depenses);
   h += sectionReseaux(d.reseaux);
@@ -538,6 +540,21 @@ async function lireEmails(e) {
     z.innerHTML = corpsEmails(q, true); if (c) c.textContent = caseEmails(q);
     if (b) b.textContent = "Actualisé à " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
   } catch (x) { if (b) b.textContent = "Pas de réponse, réessayer"; }
+}
+// § 106 (27/12/2026, Ahmed) : toutes les limites gratuites, de la plus pleine à la plus vide ; orange à 60 %, rouge à 80 % (collecte.py, limites())
+function caseLimites(L) {
+  if (!L || !L.length) return "";
+  const n = L.filter(x => x.pourcent != null && x.pourcent >= 80).length, p = L.find(x => x.pourcent != null);
+  return `<div class="carte"><b class="${n ? "moins" : "plus"}">${n || (p ? Math.round(p.pourcent) + " %" : "—")}</b><span>${n ? "limite" + (n > 1 ? "s" : "") + " presque atteinte" + (n > 1 ? "s" : "") : "limite la plus pleine" + (p ? " : " + esc(p.nom) : "")}</span></div>`;
+}
+function sectionLimites(L) {
+  if (!L || !L.length) return "";
+  const val = (x, v) => x.unite === "octets" ? mo(v) : nf(v);
+  return `<h2>Limites (${L.length})</h2><div class="sous" style="margin:-4px 0 8px">Tout ce qui est gratuit jusqu’à une limite. Rouge à 80 % : il faut agir avant le blocage.</div><div class="carte" style="padding:4px 14px">${L.map(x => {
+    const pc = x.pourcent, coul = pc >= 80 ? "var(--rouge)" : pc >= 60 ? "var(--orange)" : "var(--vert)";
+    return `<div style="padding:12px 0"><div style="display:flex;justify-content:space-between;gap:10px"><b>${esc(x.nom)}</b><b style="white-space:nowrap">${pc == null ? "pas lisible" : `${val(x, x.utilise)} / ${val(x, x.max)}`}</b></div>
+      ${pc == null ? "" : `<div role="progressbar" aria-valuenow="${Math.min(100, Math.round(pc))}" aria-valuemin="0" aria-valuemax="100" style="height:12px;border-radius:99px;background:var(--fond);border:1px solid var(--ligne);margin:6px 0;overflow:hidden"><div style="height:100%;width:${Math.max(pc ? 1 : 0, Math.min(100, pc))}%;background:${coul}"></div></div>`}
+      <div class="sous">${esc(x.periode)}${x.detail ? " · " + x.detail.map(([n, o]) => esc(n) + " " + mo(o)).join(" · ") : ""}</div>${pc >= 60 ? `<div style="margin-top:4px"><b>Si on dépasse :</b> ${esc(x.bloque)} <b>Solution :</b> ${esc(x.solution)}</div>` : ""}</div>`; }).join("")}</div>`;
 }
 /*EMAILS-FIN*/
 // 15/11/2026 (Ahmed : « ajoute le calcul des minutes restantes des 2 000 ») : minutes GitHub des dépôts PRIVÉS (les publics
@@ -1149,7 +1166,7 @@ window.addEventListener("afterprint", () => document.querySelectorAll("details.s
 // Test qui bloque : test_boutons.mjs (outil commun « outils visibilite/cliquer_tout.mjs »).
 const CASES = [[/n'ajoutent plus rien/i, /Sites qui (n'ajoutent plus rien|grandissent)/], [/sites en ligne/i, /^Sites$/], [/Google/i, /^Classement Google/], [/autonomes/i, /^Autonomie/],
   [/à réparer|en échec/i, /^Robots (à réparer|en échec)/], [/attendent/i, /^Réparés/],
-  [/Pass actifs/i, /^Clients/], [/un client a payé/i, /^Activer un Pass/], [/minutes GitHub/i, /^Minutes GitHub/], [/e-mails envoyés/i, /^E-mails du jour/], [/abonnements par mois/i, /^Dépenses et abonnements/], [/ajoutés aujourd/i, /^Sites$/], [/clients et abonnés/i, /^Clients/],
+  [/Pass actifs/i, /^Clients/], [/un client a payé/i, /^Activer un Pass/], [/minutes GitHub/i, /^Minutes GitHub/], [/e-mails envoyés/i, /^E-mails du jour/], [/limite/i, /^Limites/], [/abonnements par mois/i, /^Dépenses et abonnements/], [/ajoutés aujourd/i, /^Sites$/], [/clients et abonnés/i, /^Clients/],
   [/pages vues/i, /^Visites des 7/], [/Bing/i, /^Bing/], [/sauvegardes Cloudflare/i, /^Sauvegardes/]];
 function brancherCases() {
   document.querySelectorAll(".chiffres .carte").forEach(c => {

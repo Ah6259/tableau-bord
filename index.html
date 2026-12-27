@@ -437,6 +437,7 @@ function afficher(d) {
   h += sectionMinutes(d.minutes);
   h += sectionLimites(d.limites);
   h += sectionEmails(d.emails);
+  h += sectionAffiches(d.affiches);
   h += sectionDepenses(d.depenses);
   h += sectionReseaux(d.reseaux);
   h += sectionVisites(d.visites);
@@ -525,6 +526,12 @@ function corpsEmails(q, direct) {
     ${q.attente ? `<p style="margin:12px 0 0"><b>${nf(q.attente)}</b> affiche${q.attente > 1 ? "s" : ""} en attente (annonce pas encore en ligne, ou envoi demain).</p>` : ""}
     <p class="sous" style="margin:12px 0 0">${direct ? "Chiffres en direct." : "Copie du matin."}</p></div>
   ${avant.length ? `<h3>Les jours d’avant</h3><div class="carte" style="padding:4px 14px">${avant.map(x => `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0"><span><b>${dateFr(x.jour)}</b><br><span class="sous">Pass ${nf(x.pass)} · Affiches ${nf(x.affiche)} · Autres ${nf(x.autre)}</span></span><b>${nf(totalJour(x))}</b></div>`).join("")}</div>` : ""}`;
+}
+// 27/12/2026 (Ahmed : « combien de fois le PDF est téléchargé ? ») : affiches « À vendre / À louer » sur 30 jours (collecte.py, affiches())
+function sectionAffiches(a) {
+  if (!a) return "";
+  return `<h2>Affiches À vendre / À louer</h2><div class="sous" style="margin:-4px 0 8px">Sur ${nf(a.jours)} jours, compté depuis le 27/12/2026. Le PDF joint à l’e-mail ne peut pas être compté : seulement celui téléchargé sur le site.</div><div class="carte" style="padding:4px 14px">${
+    a.sites.map(x => `<div style="padding:10px 0"><b>${esc(x.site)}</b><br><span class="sous">Affiches créées : <b>${nf(x.prete)}</b> · PDF téléchargés : <b>${nf(x.pdf)}</b> · QR code scanné : <b>${nf(x.qr)}</b></span></div>`).join("")}</div>`;
 }
 function sectionEmails(e) {
   if (!e) return "";
@@ -1166,7 +1173,7 @@ window.addEventListener("afterprint", () => document.querySelectorAll("details.s
 // Test qui bloque : test_boutons.mjs (outil commun « outils visibilite/cliquer_tout.mjs »).
 const CASES = [[/n'ajoutent plus rien/i, /Sites qui (n'ajoutent plus rien|grandissent)/], [/sites en ligne/i, /^Sites$/], [/Google/i, /^Classement Google/], [/autonomes/i, /^Autonomie/],
   [/à réparer|en échec/i, /^Robots (à réparer|en échec)/], [/attendent/i, /^Réparés/],
-  [/Pass actifs/i, /^Clients/], [/un client a payé/i, /^Activer un Pass/], [/minutes GitHub/i, /^Minutes GitHub/], [/e-mails envoyés/i, /^E-mails du jour/], [/limite/i, /^Limites/], [/abonnements par mois/i, /^Dépenses et abonnements/], [/ajoutés aujourd/i, /^Sites$/], [/clients et abonnés/i, /^Clients/],
+  [/Pass actifs/i, /^Clients/], [/un client a payé/i, /^Activer un Pass/], [/minutes GitHub/i, /^Minutes GitHub/], [/e-mails envoyés/i, /^E-mails du jour/, /^Affiches À vendre/], [/limite/i, /^Limites/], [/abonnements par mois/i, /^Dépenses et abonnements/], [/ajoutés aujourd/i, /^Sites$/], [/clients et abonnés/i, /^Clients/],
   [/pages vues/i, /^Visites des 7/], [/Bing/i, /^Bing/], [/sauvegardes Cloudflare/i, /^Sauvegardes/]];
 function brancherCases() {
   document.querySelectorAll(".chiffres .carte").forEach(c => {

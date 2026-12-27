@@ -66,6 +66,9 @@ details.section.alarme>.corps .carte,details.section.alarme table{background:var
 details.section[open]>summary{border-bottom:1px solid var(--ligne);border-radius:12px 12px 0 0}
 details.section>.corps{padding:8px 14px 14px;min-width:0}
 details.section>.corps>.sous:first-child{margin-top:0!important}
+/* 27/12/2026 : 8 grandes parties + boutons pour y aller */
+.nav-gr{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin:14px 0 4px}.nav-gr button{min-height:48px;padding:8px 10px;text-align:left;font-weight:600;font-size:14px;background:var(--bleuf);color:var(--bleu);border:1px solid var(--ligne)}
+.gr{margin-top:26px;scroll-margin-top:8px;border-radius:12px}.gr.eclair{animation:eclair 1.6s}.gr-t{font-size:19px;font-weight:700}.gr>.chiffres{margin-top:8px}
 @media print{details.section>summary::before{display:none}}
 @keyframes eclair{0%{background:var(--bleuf)}100%{background:transparent}}
 .journal{font:12px/1.5 ui-monospace,Consolas,monospace;background:var(--carte);border:1px solid var(--ligne);border-radius:8px;padding:8px 10px;margin:6px 0;white-space:pre-wrap;word-break:break-word;color:var(--texte)}
@@ -406,10 +409,10 @@ function afficher(d) {
   const ajoutes = S.reduce((t, s) => t + (s.ajout_robot || 0), 0);
   let h = `<div class="haut"><div><h1>Tableau de bord</h1><div class="sous">Chiffres du ${esc(d.genere)} (mis à jour chaque matin par le robot)</div></div>
     <div class="boutons-haut"><a class="sec lien-gc" target="_blank" rel="noopener noreferrer" href="https://prix-eaux-tunisie.goatcounter.com/?hl-period=day&amp;group=hour&amp;period-start=${aujTunis()}&amp;period-end=${aujTunis()}">📊 Visites du jour (GoatCounter)</a>
-    ${d.heritage ? `<button type="button" class="sec" id="heritage">🔑 Héritage</button>` : ""}
     <button class="sec" id="sortir">Fermer${lire("tdb-code") ? " et oublier le code" : ""}</button></div></div>
   <div class="chiffres">
     ${d.activation && d.activation.sites ? `<div class="carte carte-activer${minutesFinies(d) ? " secours" : ""}"><b>Activer un Pass</b><span>${minutesFinies(d) ? "minutes GitHub finies : demander à Claude" : "un client a payé : les étapes par site"}${d.activation.sites.some(x => x.a_verifier && x.a_verifier.length) ? " (⚠ un Pass a changé)" : ""}</span></div>` : ""}
+    ${d.annonces && d.annonces.length ? `<div class="carte"><b class="plus">${nf(d.annonces.reduce((t, x) => t + x.total, 0))}</b><span>annonces publiées</span></div>` : ""}
     <div class="carte"><b>${S.filter(s => s.statut === "en ligne").length}</b><span>sites en ligne</span></div>
     <div class="carte"><b class="plus">${S.filter(s => /^autonome/.test((s.autonomie || {}).niveau)).length} / ${S.length}</b><span>sites autonomes</span></div>
     ${caseGoogle(d.classement)}
@@ -425,6 +428,7 @@ function afficher(d) {
     ${d.minutes ? `<div class="carte"><b class="${d.minutes.fin_prevue ? "moins" : "plus"}">${nf(d.minutes.reste)}</b><span>minutes GitHub restantes sur ${nf(d.minutes.quota)}</span></div>` : ""}
     ${caseLimites(d.limites)}
     ${d.emails ? `<div class="carte"><b id="em-case">${caseEmails(d.emails.releve)}</b><span>e-mails envoyés aujourd’hui sur 100</span></div>` : ""}
+    ${d.heritage ? `<div class="carte"><b>Héritage</b><span>héritage : le guide pour ma famille</span></div>` : ""}
   </div>`;
   const tableRobots = (liste, titre, sous, cls, pre) => !liste.length ? "" : `<h2>${titre}</h2><div class="sous" style="margin:-4px 0 8px">${sous}</div><div class="carte boite"><table class="cartes"><thead><tr><th>Site</th><th>Robot</th><th>Dépôt</th><th>Dernier passage</th></tr></thead><tbody>${
     liste.map((r, i) => `<tr class="site" data-d="${pre}${i}"><td>${esc(r.site)}</td><td data-l="Robot"><span><span class="p ${cls}">${esc(r.nom)} ▸</span>${r.description ? `<div class="sous">${esc(r.description)}</div>` : ""}</span></td><td data-l="Dépôt"><span>${esc(r.depot)}</span></td><td data-l="Dernier passage"><span>${dateFr(r.date)}</span></td></tr>
@@ -438,6 +442,7 @@ function afficher(d) {
   h += sectionMinutes(d.minutes);
   h += sectionLimites(d.limites);
   h += sectionEmails(d.emails);
+  h += sectionAnnonces(d.annonces);
   h += sectionAffiches(d.affiches);
   h += sectionDepenses(d.depenses);
   h += sectionReseaux(d.reseaux);
@@ -502,6 +507,7 @@ function afficher(d) {
   if (d.erreurs && d.erreurs.length) h += `<h2>Lectures en échec</h2><div class="carte" style="padding:12px 14px"><ul class="sous">${d.erreurs.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>`;
   $("#tdb").innerHTML = h;
   compacter($("#tdb"));
+  ranger($("#tdb"));
   brancherTousRobots(d.tous_robots);
   brancherProches(d.proches);
   lireEmails(d.emails); document.getElementById("em-actualiser")?.addEventListener("click", () => lireEmails(d.emails));
@@ -529,6 +535,16 @@ function corpsEmails(q, direct) {
     <p class="sous" style="margin:12px 0 0">${direct ? "Chiffres en direct." : "Copie du matin."}</p></div>
   ${avant.length ? `<h3>Les jours d’avant</h3><div class="carte" style="padding:4px 14px">${avant.map(x => `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0"><span><b>${dateFr(x.jour)}</b><br><span class="sous">Pass ${nf(x.pass)} · Affiches ${nf(x.affiche)} · Autres ${nf(x.autre)}</span></span><b>${nf(totalJour(x))}</b></div>`).join("")}</div>` : ""}`;
 }
+/*ANNONCES-DEBUT*/
+// 27/12/2026 (Ahmed : « voir le nombre d'annonces publiées, Immobilier et Auto Moto »)
+function sectionAnnonces(A) {
+  if (!A || !A.length) return "";
+  return `<h2>Annonces publiées</h2>${A.map(x => `<div class="carte" style="padding:12px 14px;margin-top:8px"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><b style="font-size:17px">Annonces publiées sur ${esc(x.site)}</b><a href="${esc(x.lien)}" target="_blank" rel="noopener noreferrer">Ouvrir le site</a></div>
+    <div style="font-size:28px;font-weight:700;margin:4px 0">${nf(x.total)}</div>
+    <div class="sous">${x.choix.filter(c => c[1]).map(c => `<b>${nf(c[1])}</b> ${esc(c[0])}`).join(" · ")}<br><b>${nf(x.deposees)}</b> publiée${x.deposees > 1 ? "s" : ""} par des visiteurs · relevé du ${dateFr(x.maj)}</div>
+    <div style="margin-top:8px">${x.types.map(c => `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--ligne)"><span>${esc(c[0])}</span><b>${nf(c[1])}</b></div>`).join("")}</div></div>`).join("")}`;
+}
+/*ANNONCES-FIN*/
 /*HERITAGE-DEBUT*/
 // 27/12/2026 (Ahmed : « si je meurs, qui hérite de mes sites ? ») : pour la famille, étape par étape (heritage.json). Jamais un mot de passe ici.
 function sectionHeritage(H, sites) {
@@ -1182,12 +1198,60 @@ function compacter(racine) {
     det.addEventListener("toggle", () => det.open ? OUVERTES.add(id) : OUVERTES.delete(id));
   });
 }
+/*GROUPES-DEBUT*/
+// 27/12/2026 (Ahmed : « il y a beaucoup de parties : rassemble, par exemple tout ce qui a des limites, pour trouver plus rapidement ») :
+// 8 grandes parties. Chaque titre <h2> a SA place ici (test_page_groupes.mjs bloque un titre oublié) ; les cases du haut autres que
+// EN_HAUT descendent dans la grande partie de leur sujet.
+const GROUPES = [
+  ["reparer", "🔧 À réparer", [/^Robots (à réparer|en échec)/, /^Réparés/, /n'ajoutent plus rien/, /^Lectures en échec/]],
+  ["annonces", "🏠 Annonces", [/^Annonces publiées/, /^Affiches/]],
+  ["ventes", "💰 Clients et ventes", [/^Activer un Pass/, /^Clients et abonnés/, /^Ventes/, /^Cercle économique/]],
+  ["visiteurs", "👀 Visiteurs et Google", [/^Visites/, /^Classement Google/, /^Pages dans Google/, /^Bing/, /^Réseaux sociaux/]],
+  ["limites", "⏳ Limites et dépenses", [/^Limites/, /^Minutes GitHub/, /^E-mails du jour/, /^Sauvegardes/, /^Dépenses/]],
+  ["sites", "🌐 Sites et robots", [/^Sites$/, /^Sites qui grandissent/, /^Tous les robots/, /^Panne chez la source/, /^Robots qui ne tournent plus/, /^Autonomie/, /^Modèles de site/]],
+  ["travail", "📝 À faire et idées", [/^Liste de travail/, /^Projets futurs/]],
+  ["outils", "🔑 Outils et héritage", [/^Trouver le plus proche/, /^Pages privées/, /^Héritage/]],
+];
+const EN_HAUT = /client a payé|minutes GitHub finies|^annonces publiées|à réparer|n'ajoutent plus|Pass actifs|clients et abonnés|limite|pages vues|^héritage/i;
+const groupeDe = titre => GROUPES.find(([, , L]) => L.some(re => re.test(titre)));
+function ranger(racine) {
+  const zones = {}, nav = document.createElement("nav"); nav.className = "nav-gr"; nav.setAttribute("aria-label", "Grandes parties");
+  const fin = document.createElement("div");
+  [...GROUPES, ["autres", "Autres", []]].forEach(([id, nom]) => {
+    const z = document.createElement("div"); z.className = "gr"; z.id = "gr-" + id;
+    z.innerHTML = `<div class="gr-t" role="heading" aria-level="2">${nom}</div><div class="chiffres"></div>`; zones[id] = z; fin.appendChild(z);
+  });
+  [...racine.children].filter(e => e.matches("details.section")).forEach(d => {
+    const h = d.querySelector("h2").textContent.trim(), g = groupeDe(h);
+    zones[g ? g[0] : "autres"].appendChild(d);
+  });
+  GROUPES.forEach(([id, , L]) => {   // ordre voulu dans chaque partie
+    const D = [...zones[id].querySelectorAll(":scope > details.section")], rang = d => L.findIndex(re => re.test(d.querySelector("h2").textContent.trim()));
+    D.sort((a, b) => rang(a) - rang(b)).forEach(d => zones[id].appendChild(d));
+  });
+  const haut = racine.querySelector(":scope > .chiffres");
+  [...haut.querySelectorAll(":scope > .carte")].forEach(c => {
+    const lib = c.querySelector("span")?.textContent || "", cible = (CASES.find(([l]) => l.test(lib)) || [])[1];
+    if (EN_HAUT.test(lib) || !cible) return;
+    const z = Object.values(zones).find(z => [...z.querySelectorAll("h2")].some(h => cible.test(h.textContent.trim())));
+    if (z) z.querySelector(".chiffres").appendChild(c);
+  });
+  Object.entries(zones).forEach(([id, z]) => {
+    if (!z.querySelector(".chiffres").children.length) z.querySelector(".chiffres").remove();
+    if (!z.querySelector("details.section")) { z.remove(); return; }
+    const b = document.createElement("button"); b.type = "button"; b.textContent = z.querySelector(".gr-t").textContent;
+    b.addEventListener("click", () => { z.scrollIntoView({behavior: "smooth", block: "start"}); z.classList.remove("eclair"); void z.offsetWidth; z.classList.add("eclair"); });
+    nav.appendChild(b);
+  });
+  haut.after(nav); nav.after(fin);
+}
+/*GROUPES-FIN*/
 window.addEventListener("beforeprint", () => document.querySelectorAll("details.section").forEach(d => { d.dataset.avant = d.open ? "1" : ""; d.open = true; }));
 window.addEventListener("afterprint", () => document.querySelectorAll("details.section").forEach(d => { d.open = d.dataset.avant === "1"; }));
 // 10/12/2026 (Ahmed : « certains boutons ne fonctionnent pas ») : TOUTE case du haut mène à sa partie (avant : « n'ajoutent plus rien »,
 // visites, Bing, sauvegardes ne faisaient rien) ; « Sites » exact (avant : /^Sites/ menait à « Sites qui grandissent »).
 // Test qui bloque : test_boutons.mjs (outil commun « outils visibilite/cliquer_tout.mjs »).
-const CASES = [[/n'ajoutent plus rien/i, /Sites qui (n'ajoutent plus rien|grandissent)/], [/sites en ligne/i, /^Sites$/], [/Google/i, /^Classement Google/], [/autonomes/i, /^Autonomie/],
+const CASES = [[/n'ajoutent plus rien/i, /Sites qui (n'ajoutent plus rien|grandissent)/], [/annonces publiées/i, /^Annonces publiées/], [/^héritage/i, /^Héritage/], [/sites en ligne/i, /^Sites$/], [/Google/i, /^Classement Google/], [/autonomes/i, /^Autonomie/],
   [/à réparer|en échec/i, /^Robots (à réparer|en échec)/], [/attendent/i, /^Réparés/],
   [/Pass actifs/i, /^Clients/], [/un client a payé/i, /^Activer un Pass/], [/minutes GitHub/i, /^Minutes GitHub/], [/e-mails envoyés/i, /^E-mails du jour/, /^Affiches À vendre/], [/limite/i, /^Limites/], [/abonnements par mois/i, /^Dépenses et abonnements/], [/ajoutés aujourd/i, /^Sites$/], [/clients et abonnés/i, /^Clients/],
   [/pages vues/i, /^Visites des 7/], [/Bing/i, /^Bing/], [/sauvegardes Cloudflare/i, /^Sauvegardes/]];
@@ -1212,13 +1276,6 @@ function brancherCases() {
     c.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); aller(); } });
   });
 }
-// Bouton « Héritage » du haut : ouvre la partie et y va
-document.addEventListener("click", e => {
-  if (!e.target.closest || !e.target.closest("#heritage")) return;
-  const h2 = [...document.querySelectorAll("#tdb h2")].find(h => /^Héritage/.test(h.textContent.trim())), det = h2 && h2.closest("details.section");
-  if (det) { det.open = true; OUVERTES.add(det.id); }
-  if (h2) (det || h2).scrollIntoView({behavior: "smooth", block: "start"});
-});
 new MutationObserver(brancherCases).observe($("#tdb"), {childList: true});
 
 $("#f").addEventListener("submit", e => { e.preventDefault(); const c = $("#code").value; if (c) ouvrir(c, $("#garder").checked); });

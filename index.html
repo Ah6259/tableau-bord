@@ -323,6 +323,25 @@ const SERVICES_PROCHES = {
   tbib: { nom: "Tbib", mots: /tbib|m[ée]decin|طبيب/i, quoi: "une visite de médecin à domicile", listes: [["medecin", "Médecins", 5], ["pharmacie", "Pharmacies", 3, "Êtes-vous ouverts en ce moment ?"]] },
   eau: { nom: "Prix des Eaux", mots: /stika|eau min|commande d.eau|ماء|مياه/i, quoi: "une livraison d'eau minérale", listes: [["eau", "Dépôts d'eau", 6]] }
 };
+// RÉPONSE AU CLIENT (28/12/2026, Ahmed : « si je ne trouve pas de médecin ou d'infirmier, leur envoyer un message ») : message prêt, WhatsApp demande à qui
+// l'envoyer (la discussion du client est la première) : son numéro n'est jamais lu ici. Médecin : toujours le 190.
+const REPONSES_CLIENT = {
+  tahlil: { fr: ["Tahlil", "aucun infirmier n'est disponible", "un infirmier"], ar: ["تحليل", "لا يوجد ممرض متاح", "ممرض"] },
+  tbib: { fr: ["Tbib", "aucun médecin n'est disponible", "un médecin"], ar: ["طبيب", "لا يوجد طبيب متاح", "طبيب"], urgent: true },
+  eau: { fr: ["Prix des Eaux", "aucun livreur n'est disponible", "un livreur"], ar: ["أسعار المياه", "لا يوجد موزع متاح", "موزع"] }
+};
+function messageClient(cle, sorte, lg) {
+  const R = REPONSES_CLIENT[cle], [nom, aucun, qui] = R[lg];
+  if (lg === "ar") return `مرحبا، معك ${nom} (Clicvia). ` + (sorte === "attente" ? `وصلنا طلبك ونحن نبحث لك عن ${qui} قريب منك. نعود إليك هنا في أقرب وقت.` : `بحثنا، لكن ${aucun} بالقرب منك في الوقت الحالي. نعتذر منك. هل يناسبك يوم آخر أو وقت آخر؟ أجبنا هنا.`)
+    + (R.urgent ? " إذا كانت الحالة مستعجلة أو ساءت، لا تنتظر: اتصل بالرقم 190 أو اذهب إلى أقرب قسم استعجالي." : "");
+  return `Bonjour, ici ${nom} (Clicvia). ` + (sorte === "attente" ? `Nous avons bien reçu votre demande et nous cherchons ${qui} près de chez vous. Nous revenons vers vous ici dès que possible.` : `Nous avons cherché, mais ${aucun} près de chez vous pour l'instant. Nous en sommes désolés. Un autre jour ou une autre heure vous conviendrait-il ? Répondez-nous ici.`)
+    + (R.urgent ? " Si c'est urgent ou si l'état s'aggrave, n'attendez pas : appelez le 190 (SAMU) ou allez aux urgences les plus proches." : "");
+}
+function reponsesClient(cle) {
+  const b = (s, lg, t, c) => `<a class="bp" style="background:${c}" href="https://wa.me/?text=${encodeURIComponent(messageClient(cle, s, lg))}" target="_blank" rel="noopener noreferrer">${t}</a>`;
+  return `<div class="carte" style="padding:10px 12px;margin:10px 0"><b>Prévenir le client</b><div class="sous">Le message est déjà écrit. Dans WhatsApp, choisissez sa discussion, puis « Envoyer ».</div>
+    <div>${b("attente", "fr", "Je cherche encore", "#0B72B5")}${b("attente", "ar", "Je cherche encore (arabe)", "#0B72B5")}</div><div>${b("aucun", "fr", "Personne de disponible", "#B3261E")}${b("aucun", "ar", "Personne de disponible (arabe)", "#B3261E")}</div></div>`;
+}
 const simpleProche = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\u0600-\u06ff]+/g, " ").trim();
 function lirePosition(texte, quartiers) {
   let t = String(texte || ""); try { t = decodeURIComponent(t); } catch (e) { /* texte avec un % seul */ }
@@ -352,7 +371,7 @@ function carteProche(x, pos, S, question) {
 function resultatProches(P, cle, texte) {
   const pos = lirePosition(texte, P.quartiers), S = SERVICES_PROCHES[cle];
   if (pos.erreur) return `<p class="moins">${esc(pos.erreur)}</p>`;
-  let h = `<p><b>${S.nom}</b> · client ${pos.exacte ? "à sa position GPS" : "au centre du quartier"}${pos.quartier ? ` : <b>${esc(pos.quartier)}</b>` : ""}</p>`;
+  let h = `<p><b>${S.nom}</b> · client ${pos.exacte ? "à sa position GPS" : "au centre du quartier"}${pos.quartier ? ` : <b>${esc(pos.quartier)}</b>` : ""}</p>` + reponsesClient(cle);
   for (const [m, nom, n, question] of S.listes) {
     const e = plusProches(P[m], pos, "e", n), v = plusProches(P[m], pos, "v", 5);
     h += `<h3>${nom} : les plus proches</h3>` + (e.length ? `<ol class="proches">${e.map(x => carteProche(x, pos, S, question)).join("")}</ol>` : `<p class="vide">Aucune adresse exacte connue à moins de 25 km.</p>`);

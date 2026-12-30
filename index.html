@@ -517,6 +517,7 @@ function afficher(d) {
     T.taches.map(t => `<tr><td>${esc(t.n)}</td><td data-l="Partie"><span>${esc(t.partie)}</span></td><td data-l="Quoi"><span>${esc(t.quoi)}</span></td><td data-l="Qui"><span>${esc(t.qui || "—")}</span></td></tr>`).join("")}</tbody></table></div></details>`;
 
   h += sectionPagesPrivees(d.pages_privees);
+  h += sectionMessages(d.messages_clients);
   h += sectionActivation(d.activation, minutesFinies(d));
   SITES_PASS = d.sites_pass || [];
   h += sectionClients(d.personnes);
@@ -533,6 +534,7 @@ function afficher(d) {
   brancherFiltreClients(d.personnes);
   document.querySelectorAll("tr.site").forEach(tr => tr.addEventListener("click", () => { const x = document.getElementById(tr.dataset.d); x.hidden = !x.hidden; }));
   $("#sortir").addEventListener("click", () => { ecrire("tdb-code", null); location.reload(); });
+  document.querySelectorAll("button.copier-msg").forEach(b => b.addEventListener("click", () => { const t = b.dataset.t, avant = b.textContent; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = "Copié ✓"; setTimeout(() => { b.textContent = avant; }, 2500); }, () => { prompt("Copiez ce message :", t); }); }));
   document.querySelectorAll("button.copier-secours").forEach(b => b.addEventListener("click", () => { const t = b.dataset.t; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { b.textContent = "Copié ✓ — collez-le à Claude"; }, () => { prompt("Copiez ce message pour Claude :", t); }); }));
   { const sel = document.getElementById("tri-google"); const z = document.getElementById("sec-classement");
     if (sel && z) sel.addEventListener("change", () => { ecrire("tdb-tri-google", sel.value); z.outerHTML = `<div id="sec-classement">${sectionClassementBrute(DERNIERES)}</div>`; brancherClassement(); }); }
@@ -1010,6 +1012,19 @@ function detail(s) {
 // premiers mots) ; branché après chaque affichage, sans toucher au code qui dessine les cases.
 // 22/11/2026 (règle générale § 66) : chaque titre <h2> devient une partie repliée (fermée au départ, titre + nombre) ;
 // ce qu'on a ouvert reste ouvert pendant la visite (OUVERTES) ; les cases du haut ouvrent la partie et y descendent.
+// RÉPONSES WHATSAPP À COPIER (30/12/2026, Ahmed : clients qui touchent « J'ai payé » sans payer) : messages FR + AR avec bouton Copier.
+function sectionMessages(M) {
+  if (!M || !M.messages || !M.messages.length) return "";
+  const bouton = (t, nom) => `<button type="button" class="copier-msg" data-t="${esc(t)}" style="margin:6px 6px 0 0;padding:9px 14px;border-radius:8px;border:0;background:#1A7F45;color:#fff;font-weight:700;cursor:pointer;min-height:44px">${nom}</button>`;
+  let h = `<h2>Réponses WhatsApp à copier (${M.messages.length})</h2><div class="sous" style="margin:-4px 0 8px">Un client écrit « J'ai payé » : vérifiez d'abord, puis copiez la bonne réponse et remplacez les [ … ] avant d'envoyer.</div>`;
+  if (M.verifier && M.verifier.length) h += `<details class="carte" style="margin-top:8px;padding:10px 14px"><summary><b>Comment vérifier un paiement</b> <span class="sous">— D17, izi, Flouci, Wafacash</span></summary><ol style="margin:8px 0 0 18px;padding:0">${M.verifier.map(v => `<li style="margin:4px 0">${esc(v)}</li>`).join("")}</ol></details>`;
+  h += M.messages.map(m => `<details class="carte msg-client" style="margin-top:8px;padding:10px 14px"><summary><b>${esc(m.titre)}</b></summary>
+    <div class="sous" style="margin:6px 0">${esc(m.quand || "")}</div>
+    <div style="margin:6px 0;padding:8px 10px;border-radius:8px;background:rgba(127,127,127,.12);white-space:pre-wrap">${esc(m.fr)}</div>
+    <div dir="rtl" lang="ar" style="margin:6px 0;padding:8px 10px;border-radius:8px;background:rgba(127,127,127,.12);white-space:pre-wrap">${esc(m.ar)}</div>
+    ${bouton(m.fr, "Copier en français")}${bouton(m.ar, "نسخ بالعربية")}${bouton(m.fr + "\n\n" + m.ar, "Copier les deux")}</details>`).join("");
+  return h;
+}
 // ACTIVATION (16/12/2026, Ahmed : « les étapes faciles à suivre pour l'activation des Pass et abonnements pour chaque site ») :
 // un rappel « avant » puis un bloc repliable par site (bouton GitHub direct, cases à remplir, et ensuite).
 // SECOURS (17/12/2026, Ahmed : « le même bouton doré qui devient rouge » quand les 2 000 minutes GitHub du mois sont finies) :
@@ -1224,7 +1239,7 @@ function compacter(racine) {
 const GROUPES = [
   ["reparer", "🔧 À réparer", [/^Robots (à réparer|en échec)/, /^Réparés/, /n'ajoutent plus rien/, /^Lectures en échec/]],
   ["annonces", "🏠 Annonces", [/^Annonces publiées/, /^Affiches/]],
-  ["ventes", "💰 Clients et ventes", [/^Activer un Pass/, /^Clients et abonnés/, /^Ventes/, /^Cercle économique/]],
+  ["ventes", "💰 Clients et ventes", [/^Réponses WhatsApp/, /^Activer un Pass/, /^Clients et abonnés/, /^Ventes/, /^Cercle économique/]],
   ["visiteurs", "👀 Visiteurs et Google", [/^Visites/, /^Classement Google/, /^Pages dans Google/, /^Bing/, /^Réseaux sociaux/]],
   ["limites", "⏳ Limites et dépenses", [/^Limites/, /^Minutes GitHub/, /^E-mails du jour/, /^Sauvegardes/, /^Dépenses/]],
   ["sites", "🌐 Sites et robots", [/^Sites$/, /^Sites qui grandissent/, /^Tous les robots/, /^Panne chez la source/, /^Robots qui ne tournent plus/, /^Autonomie/, /^Modèles de site/]],
@@ -1270,7 +1285,7 @@ window.addEventListener("afterprint", () => document.querySelectorAll("details.s
 // 10/12/2026 (Ahmed : « certains boutons ne fonctionnent pas ») : TOUTE case du haut mène à sa partie (avant : « n'ajoutent plus rien »,
 // visites, Bing, sauvegardes ne faisaient rien) ; « Sites » exact (avant : /^Sites/ menait à « Sites qui grandissent »).
 // Test qui bloque : test_boutons.mjs (outil commun « outils visibilite/cliquer_tout.mjs »).
-const CASES = [[/n'ajoutent plus rien/i, /Sites qui (n'ajoutent plus rien|grandissent)/], [/annonces publiées/i, /^Annonces publiées/], [/^héritage/i, /^Héritage/], [/sites en ligne/i, /^Sites$/], [/Google/i, /^Classement Google/], [/autonomes/i, /^Autonomie/],
+const CASES = [[/minutes GitHub finies|un client a payé/i, /^Activer un Pass/], [/n'ajoutent plus rien/i, /Sites qui (n'ajoutent plus rien|grandissent)/], [/annonces publiées/i, /^Annonces publiées/], [/^héritage/i, /^Héritage/], [/sites en ligne/i, /^Sites$/], [/Google/i, /^Classement Google/], [/autonomes/i, /^Autonomie/],
   [/à réparer|en échec/i, /^Robots (à réparer|en échec)/], [/attendent/i, /^Réparés/],
   [/Pass actifs/i, /^Clients/], [/un client a payé/i, /^Activer un Pass/], [/minutes GitHub/i, /^Minutes GitHub/], [/e-mails envoyés/i, /^E-mails du jour/, /^Affiches À vendre/], [/limite/i, /^Limites/], [/abonnements par mois/i, /^Dépenses et abonnements/], [/ajoutés aujourd/i, /^Sites$/], [/clients et abonnés/i, /^Clients/],
   [/pages vues/i, /^Visites des 7/], [/Bing/i, /^Bing/], [/sauvegardes Cloudflare/i, /^Sauvegardes/]];

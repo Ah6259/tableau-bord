@@ -471,6 +471,7 @@ function afficher(d) {
   h += sectionSauvegardes(d.sauvegardes);
   h += tableRobots(sources, "Panne chez la source (rien à réparer chez nous)", "Le site d'où le robot lit ses données (ministère, Douane…) ne répond plus : les anciennes données restent en ligne, le robot reprend seul quand la source revient.", "at", "src");
   h += tableRobots(arretes, "Robots qui ne tournent plus", "Plus aucun passage depuis 7 jours : jamais comptés rouges.", "in", "arr");
+  h += sectionFournisseurs(d.fournisseurs);
   h += sectionTousRobots(d.tous_robots);
   h += sectionAutonomie(d);
   h += sectionProches(d.proches);
@@ -752,6 +753,23 @@ function sectionCroissance(C) {
     [...A, ...S.filter(x => !A.some(a => a.id === x.id)).sort((a, b) => b.jours / b.seuil - a.jours / a.seuil)].map(x => { const ko = x.jours >= x.seuil;
       return `<tr><td>${esc(x.nom)}</td><td data-l="Rien d'ajouté depuis" class="n"><span><span class="p ${ko ? "ko" : "ok"}">${jours(x)}</span></span></td><td data-l="Seuil" class="n"><span>${nf(x.seuil)} j</span></td><td data-l="Dernier ajout"><span>${dateFr(x.dernier_ajout)}</span></td><td data-l="Total" class="n"><span>${nf(x.total)} <span class="sous">${esc(x.unite || "")}</span></span></td></tr>`; }).join("")}</tbody></table></div></details>`;
 }
+
+/*FOURNISSEURS-DEBUT*/
+// 31/12/2026 (Ahmed : « je veux que la liste des fournisseurs s'enrichisse, automatisé ») : robot « fournisseurs », chaque semaine ; rouge si une plateforme ne grandit plus depuis 60 jours.
+function sectionFournisseurs(H) {
+  if (!Array.isArray(H) || !H.length) return "";
+  const NOMS = { tahlil: "Tahlil (infirmiers)", medecin: "Tbib (médecins)", eau: "Prix des Eaux (vendeurs d'eau)" }, D = H[H.length - 1];
+  const jours = a => (Date.parse(D.jour) - Date.parse(a)) / 864e5, lire = (x, c) => ((x.plateformes || {})[c] || {}).total;
+  const L = Object.entries(D.plateformes).map(([c, p]) => {
+    const avant = H.filter(x => jours(x.jour) >= 28 && lire(x, c) != null).pop() || H.find(x => lire(x, c) != null), vieux = H.filter(x => jours(x.jour) >= 60 && lire(x, c) != null).pop();
+    return { nom: NOMS[c] || c, ...p, plus: p.total - lire(avant, c), bloque: !!vieux && p.total <= lire(vieux, c) };
+  }), B = L.filter(x => x.bloque);
+  return `<details class="section${B.length ? " alarme" : ""}"><summary><h2>Fournisseurs des plateformes</h2><span class="compte">${nf(L.reduce((n, x) => n + x.total, 0))}</span></summary><div class="corps">
+    <div class="sous" style="margin:0 0 8px">Chaque lundi, le robot « fournisseurs » cherche tout seul de nouveaux pros. Objectif : 15 par gouvernorat dans le Grand Tunis, 5 ailleurs.${B.length ? ` <b>Ne grandit plus depuis 60 jours : ${B.map(x => esc(x.nom)).join(", ")}.</b>` : ""}</div>
+    <table class="cartes"><thead><tr><th>Plateforme</th><th class="n">Fournisseurs</th><th class="n">En 1 mois</th><th class="n">Objectif atteint</th><th>Gouvernorats vides</th></tr></thead><tbody>${
+    L.map(x => `<tr><td>${esc(x.nom)}</td><td data-l="Fournisseurs" class="n"><span>${nf(x.total)}</span></td><td data-l="En 1 mois" class="n"><span class="p ${x.plus > 0 ? "ok" : x.bloque ? "ko" : "at"}">+${nf(Math.max(0, x.plus))}</span></td><td data-l="Objectif atteint" class="n"><span>${nf(x.atteints)} sur 24</span></td><td data-l="Gouvernorats vides"><span>${x.vides.length ? esc(x.vides.join(", ")) : "aucun"}</span></td></tr>`).join("")}</tbody></table></div></details>`;
+}
+/*FOURNISSEURS-FIN*/
 
 function sectionSauvegardes(B) {
   if (!B) return "";
@@ -1242,7 +1260,7 @@ const GROUPES = [
   ["ventes", "💰 Clients et ventes", [/^Réponses WhatsApp/, /^Activer un Pass/, /^Clients et abonnés/, /^Ventes/, /^Cercle économique/]],
   ["visiteurs", "👀 Visiteurs et Google", [/^Visites/, /^Classement Google/, /^Pages dans Google/, /^Bing/, /^Réseaux sociaux/]],
   ["limites", "⏳ Limites et dépenses", [/^Limites/, /^Minutes GitHub/, /^E-mails du jour/, /^Sauvegardes/, /^Dépenses/]],
-  ["sites", "🌐 Sites et robots", [/^Sites$/, /^Sites qui grandissent/, /^Tous les robots/, /^Panne chez la source/, /^Robots qui ne tournent plus/, /^Autonomie/, /^Modèles de site/]],
+  ["sites", "🌐 Sites et robots", [/^Sites$/, /^Sites qui grandissent/, /^Fournisseurs des plateformes/, /^Tous les robots/, /^Panne chez la source/, /^Robots qui ne tournent plus/, /^Autonomie/, /^Modèles de site/]],
   ["travail", "📝 À faire et idées", [/^Liste de travail/, /^Projets futurs/]],
   ["outils", "🔑 Outils et héritage", [/^Trouver le plus proche/, /^Pages privées/, /^Héritage/]],
 ];

@@ -465,6 +465,7 @@ function afficher(d) {
   h += sectionAffiches(d.affiches);
   h += sectionDepenses(d.depenses);
   h += sectionReseaux(d.reseaux);
+  h += sectionVisitesSites(d.visites);
   h += sectionVisites(d.visites);
   h += sectionVentes(d.ventes);
   h += sectionBing(d.bing);
@@ -708,6 +709,14 @@ function sectionVentes(V) {
   </details>`;
 }
 /*VENTES-FIN*/
+/*VISITES-SITE-DEBUT*/// 01/01/2027 (Ahmed : « juste un compteur : l'immobilier a été vu tant de fois ») : une ligne par site, sans robots ni clics
+function sectionVisitesSites(V) {
+  if (!V || !(V.par_site || []).length) return "";
+  return `<h2>Visites par site</h2><div class="sous" style="margin:-4px 0 8px">Nombre de pages vues, sans les robots ni les clics.</div>
+  <div class="carte boite" style="padding:12px 14px"><table><thead><tr><th>Site</th><th class="n">Hier</th><th class="n">7 jours</th></tr></thead><tbody>${
+    V.par_site.map(x => `<tr><td>${esc(x.site)}</td><td class="n">${nf(x.hier)}</td><td class="n"><b>${nf(x.total)}</b></td></tr>`).join("")}</tbody></table></div>`;
+}
+/*VISITES-SITE-FIN*/
 function sectionVisites(V) {
   if (!V || !V.jours) return "";
   const pages = p => esc(String(p).replace(/^\//, "").replace(/-tunisie|-tunis/, ""));
